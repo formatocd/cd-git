@@ -4,6 +4,10 @@ interface DiffViewerProps {
   diffText: string | null;
   loading?: boolean;
   filePath?: string | null;
+  onStageHunk?: (hunkPatch: string) => void;
+  onUnstageHunk?: (hunkPatch: string) => void;
+  onDiscardHunk?: (hunkPatch: string) => void;
+  hunkActionBusy?: boolean;
 }
 
 interface ParsedLine {
@@ -12,15 +16,35 @@ interface ParsedLine {
   newLine: number | null;
   content: string;
   lineLabel?: string;
+  hunkPatch?: string;
 }
 
 function parseDiff(rawDiff: string): ParsedLine[] {
-  const rawLines = rawDiff.split("\n");
+  const rawLines = rawDiff.endsWith("\n")
+    ? rawDiff.slice(0, -1).split("\n")
+    : rawDiff.split("\n");
   const result: ParsedLine[] = [];
 
   let curOldLine = 0;
   let curNewLine = 0;
   let insideHunks = false;
+
+  const headerLines: string[] = [];
+  let currentChunkIndex: number | null = null;
+  let currentHunkLines: string[] = [];
+
+  const finalizeCurrentHunk = () => {
+    if (
+      currentChunkIndex !== null &&
+      currentHunkLines.length > 0 &&
+      headerLines.some((l) => l.startsWith("--- ") || l.startsWith("diff --git "))
+    ) {
+      result[currentChunkIndex].hunkPatch =
+        [...headerLines, ...currentHunkLines].join("\n") + "\n";
+    }
+    currentChunkIndex = null;
+    currentHunkLines = [];
+  };
 
   const standardHunkRegex = /^@@\s+-(\d+)(?:,(\d+))?\s+\+(\d+)(?:,(\d+))?\s+@@(.*)/;
   const combinedHunkRegex = /^@@@+\s+.*?\s+@@@+(.*)/;
@@ -28,6 +52,7 @@ function parseDiff(rawDiff: string): ParsedLine[] {
   for (const line of rawLines) {
     const stdMatch = line.match(standardHunkRegex);
     if (stdMatch) {
+      finalizeCurrentHunk();
       insideHunks = true;
       const oldStart = parseInt(stdMatch[1], 10);
       const oldCount = stdMatch[2] !== undefined ? parseInt(stdMatch[2], 10) : 1;
@@ -53,6 +78,9 @@ function parseDiff(rawDiff: string): ParsedLine[] {
 
       const lineLabel = `Lines ${startLine} - ${endLine}`;
 
+      currentChunkIndex = result.length;
+      currentHunkLines = [line];
+
       result.push({
         type: "chunk",
         oldLine: oldStart,
@@ -65,6 +93,7 @@ function parseDiff(rawDiff: string): ParsedLine[] {
 
     const combMatch = line.match(combinedHunkRegex);
     if (combMatch) {
+      finalizeCurrentHunk();
       insideHunks = true;
       curOldLine = 1;
       curNewLine = 1;
@@ -78,9 +107,14 @@ function parseDiff(rawDiff: string): ParsedLine[] {
       continue;
     }
 
-    // Omit raw headers before the first hunk (diff --git, index, ---, +++)
+    // Collect headers before the first hunk (diff --git, index, ---, +++)
     if (!insideHunks) {
+      headerLines.push(line);
       continue;
+    }
+
+    if (currentChunkIndex !== null) {
+      currentHunkLines.push(line);
     }
 
     if (line.startsWith("!")) {
@@ -128,10 +162,19 @@ function parseDiff(rawDiff: string): ParsedLine[] {
     }
   }
 
+  finalizeCurrentHunk();
   return result;
 }
 
-export const DiffViewer: React.FC<DiffViewerProps> = ({ diffText, loading, filePath }) => {
+export const DiffViewer: React.FC<DiffViewerProps> = ({
+  diffText,
+  loading,
+  filePath,
+  onStageHunk,
+  onUnstageHunk,
+  onDiscardHunk,
+  hunkActionBusy = false,
+}) => {
   const parsedLines = useMemo(() => {
     if (!diffText) return [];
     return parseDiff(diffText);
@@ -189,14 +232,49 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({ diffText, loading, fileP
                   §
                 </div>
 
-                {/* Simplified Chunk Content: ONLY "Lines {startLine} - {endLine}" with no bounding box */}
-                <div className="flex-1 flex items-center pl-1.5 py-0.5 overflow-hidden">
+                {/* Simplified Chunk Content & Hunk Actions */}
+                <div className="flex-1 flex items-center justify-between pl-1.5 pr-2 py-0.5 overflow-hidden gap-2">
                   <span
-                    className="text-sky-400 font-semibold text-[11px] select-none cursor-help"
+                    className="text-sky-400 font-semibold text-[11px] select-none cursor-help truncate"
                     title={`Original Git header:\n${line.content}`}
                   >
                     {line.lineLabel}
                   </span>
+
+                  {line.hunkPatch && (onStageHunk || onUnstageHunk || onDiscardHunk) && (
+                    <div className="flex items-center space-x-1.5 shrink-0 font-sans">
+                      {onStageHunk && (
+                        <button
+                          type="button"
+                          disabled={hunkActionBusy}
+                          onClick={() => onStageHunk(line.hunkPatch!)}
+                          className="px-2 py-0.5 rounded bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-[10px] font-semibold transition cursor-pointer disabled:opacity-50"
+                        >
+                          Stage Hunk
+                        </button>
+                      )}
+                      {onDiscardHunk && (
+                        <button
+                          type="button"
+                          disabled={hunkActionBusy}
+                          onClick={() => onDiscardHunk(line.hunkPatch!)}
+                          className="px-2 py-0.5 rounded bg-red-600/20 hover:bg-red-600/35 border border-red-500/40 text-red-300 text-[10px] font-semibold transition cursor-pointer disabled:opacity-50"
+                        >
+                          Discard Hunk
+                        </button>
+                      )}
+                      {onUnstageHunk && (
+                        <button
+                          type="button"
+                          disabled={hunkActionBusy}
+                          onClick={() => onUnstageHunk(line.hunkPatch!)}
+                          className="px-2 py-0.5 rounded bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-300 text-[10px] font-semibold transition cursor-pointer disabled:opacity-50"
+                        >
+                          Unstage Hunk
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             );

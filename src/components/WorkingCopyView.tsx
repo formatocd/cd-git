@@ -14,12 +14,15 @@ import {
   discardFiles,
   commitChanges,
   getMergeMessage,
+  applyHunkPatch,
+  resolveConflict,
 } from "../api/git";
 import { DiffViewer } from "./DiffViewer";
 import { WorkingFilesSection } from "./WorkingFilesSection";
 import {
   GitCommit,
   CheckCircle2,
+  AlertTriangle,
 } from "./Icons";
 import { ask } from "@tauri-apps/plugin-dialog";
 
@@ -46,6 +49,8 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
   const [isCommitting, setIsCommitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [hunkActionBusy, setHunkActionBusy] = useState(false);
+  const [diffRefreshKey, setDiffRefreshKey] = useState(0);
 
   // Width of files column
   const [filesColWidth, setFilesColWidth] = useState(380);
@@ -134,7 +139,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
     return () => {
       isCancelled = true;
     };
-  }, [selectedFile?.path, selectedFile?.is_staged, repoPath]);
+  }, [selectedFile?.path, selectedFile?.is_staged, repoPath, diffRefreshKey]);
 
   // Batch actions
   async function handleStageBatch(paths: string[]) {
@@ -233,6 +238,91 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
     e.stopPropagation();
     e.preventDefault();
     await handleDiscardBatch([file.path]);
+  }
+
+  async function handleStageHunk(hunkPatch: string) {
+    if (!selectedFile || hunkActionBusy) return;
+    setHunkActionBusy(true);
+    setErrorMsg(null);
+    try {
+      await applyHunkPatch(repoPath, hunkPatch, true, false);
+      setDiffRefreshKey((k) => k + 1);
+      await refreshStatus(selectedFile);
+    } catch (err: unknown) {
+      setErrorMsg(typeof err === "string" ? err : String(err));
+    } finally {
+      setHunkActionBusy(false);
+    }
+  }
+
+  async function handleUnstageHunk(hunkPatch: string) {
+    if (!selectedFile || hunkActionBusy) return;
+    setHunkActionBusy(true);
+    setErrorMsg(null);
+    try {
+      await applyHunkPatch(repoPath, hunkPatch, true, true);
+      setDiffRefreshKey((k) => k + 1);
+      await refreshStatus(selectedFile);
+    } catch (err: unknown) {
+      setErrorMsg(typeof err === "string" ? err : String(err));
+    } finally {
+      setHunkActionBusy(false);
+    }
+  }
+
+  async function handleDiscardHunk(hunkPatch: string) {
+    if (!selectedFile || hunkActionBusy) return;
+    const confirmed = await ask(
+      `Are you sure you want to discard this hunk from '${selectedFile.path}'?\n\nThis action cannot be undone.`,
+      {
+        title: "Discard Hunk",
+        kind: "warning",
+        okLabel: "Discard Hunk",
+        cancelLabel: "Cancel",
+      },
+    );
+    if (!confirmed) return;
+
+    setHunkActionBusy(true);
+    setErrorMsg(null);
+    try {
+      await applyHunkPatch(repoPath, hunkPatch, false, true);
+      setDiffRefreshKey((k) => k + 1);
+      await refreshStatus(selectedFile);
+    } catch (err: unknown) {
+      setErrorMsg(typeof err === "string" ? err : String(err));
+    } finally {
+      setHunkActionBusy(false);
+    }
+  }
+
+  async function handleResolveConflict(strategy: "ours" | "theirs" | "mark_resolved") {
+    if (!selectedFile || hunkActionBusy) return;
+    if (strategy === "ours" || strategy === "theirs") {
+      const label = strategy === "ours" ? "Mine (Ours)" : "Theirs";
+      const confirmed = await ask(
+        `Resolve conflict in '${selectedFile.path}' using ${label}?\n\nThis will overwrite the working copy of this file with ${label} version and mark it as staged.`,
+        {
+          title: "Resolve Conflict",
+          kind: "warning",
+          okLabel: `Use ${label}`,
+          cancelLabel: "Cancel",
+        },
+      );
+      if (!confirmed) return;
+    }
+
+    setHunkActionBusy(true);
+    setErrorMsg(null);
+    try {
+      await resolveConflict(repoPath, selectedFile.path, strategy);
+      setDiffRefreshKey((k) => k + 1);
+      await refreshStatus({ ...selectedFile, is_staged: true });
+    } catch (err: unknown) {
+      setErrorMsg(typeof err === "string" ? err : String(err));
+    } finally {
+      setHunkActionBusy(false);
+    }
   }
 
   async function handleCommit() {
@@ -390,15 +480,76 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
 
       {/* RIGHT: LIVE DIFF VIEWER */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        <DiffViewer
-          diffText={diffText}
-          loading={loadingDiff}
-          filePath={
-            selectedFile
-              ? `${selectedFile.path} (${selectedFile.is_staged ? "Staged" : "Unstaged"})`
-              : null
-          }
-        />
+        {selectedFile && selectedFile.status === "C" && (
+          <div className="px-3 py-2 bg-amber-950/50 border-b border-amber-700/60 flex items-center justify-between gap-3 shrink-0 text-xs">
+            <div className="flex items-center space-x-2 text-amber-200 min-w-0">
+              <AlertTriangle size={14} className="text-amber-400 shrink-0" />
+              <span className="truncate font-medium">
+                Conflict in <span className="font-mono text-amber-100">{selectedFile.path}</span>
+              </span>
+            </div>
+            <div className="flex items-center space-x-1.5 shrink-0">
+              <button
+                type="button"
+                disabled={hunkActionBusy}
+                onClick={() => handleResolveConflict("ours")}
+                className="px-2.5 py-1 rounded bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/40 text-sky-200 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+              >
+                Use Mine (Ours)
+              </button>
+              <button
+                type="button"
+                disabled={hunkActionBusy}
+                onClick={() => handleResolveConflict("theirs")}
+                className="px-2.5 py-1 rounded bg-purple-600/25 hover:bg-purple-600/40 border border-purple-500/40 text-purple-200 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+              >
+                Use Theirs
+              </button>
+              <button
+                type="button"
+                disabled={hunkActionBusy}
+                onClick={() => handleResolveConflict("mark_resolved")}
+                className="px-2.5 py-1 rounded bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/40 text-emerald-200 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+              >
+                Mark Resolved
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="flex-1 min-h-0 overflow-hidden">
+          <DiffViewer
+            diffText={diffText}
+            loading={loadingDiff}
+            filePath={
+              selectedFile
+                ? `${selectedFile.path} (${selectedFile.is_staged ? "Staged" : "Unstaged"})`
+                : null
+            }
+            onStageHunk={
+              selectedFile &&
+              !selectedFile.is_staged &&
+              selectedFile.status !== "C" &&
+              selectedFile.status !== "?"
+                ? handleStageHunk
+                : undefined
+            }
+            onDiscardHunk={
+              selectedFile &&
+              !selectedFile.is_staged &&
+              selectedFile.status !== "C" &&
+              selectedFile.status !== "?"
+                ? handleDiscardHunk
+                : undefined
+            }
+            onUnstageHunk={
+              selectedFile && selectedFile.is_staged && selectedFile.status !== "C"
+                ? handleUnstageHunk
+                : undefined
+            }
+            hunkActionBusy={hunkActionBusy}
+          />
+        </div>
       </div>
     </div>
   );
