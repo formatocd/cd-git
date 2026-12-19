@@ -1,6 +1,7 @@
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -1977,4 +1978,135 @@ pub fn reset_to_commit(repo_path: &str, hash: &str, mode: &str) -> Result<String
     } else {
         combined
     })
+}
+
+// ---------------------------------------------------------
+// Hunk Staging / Discarding & Conflict Resolution
+// ---------------------------------------------------------
+
+pub fn apply_hunk_patch(
+    repo_path: &str,
+    patch: &str,
+    cached: bool,
+    reverse: bool,
+) -> Result<(), String> {
+    if !is_git_repo(repo_path) {
+        return Err(format!("'{}' is not a Git repository", repo_path));
+    }
+
+    let mut args = vec!["apply", "--whitespace=nowarn"];
+    if cached {
+        args.push("--cached");
+    }
+    if reverse {
+        args.push("--reverse");
+    }
+    args.push("-");
+
+    let mut cmd = create_git_command(repo_path);
+    cmd.args(&args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to spawn git apply: {}", e))?;
+
+    let normalized = if patch.ends_with('\n') {
+        patch.to_string()
+    } else {
+        format!("{}\n", patch)
+    };
+
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(normalized.as_bytes())
+            .map_err(|e| format!("Failed to write patch to git apply: {}", e))?;
+    }
+
+    let output = child
+        .wait_with_output()
+        .map_err(|e| format!("Failed to wait for git apply: {}", e))?;
+
+    if !output.status.success() {
+        let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if !err.is_empty() {
+            err
+        } else {
+            "Failed to apply hunk patch.".to_string()
+        });
+    }
+
+    Ok(())
+}
+
+pub fn resolve_conflict(
+    repo_path: &str,
+    file_path: &str,
+    strategy: &str,
+) -> Result<String, String> {
+    if !is_git_repo(repo_path) {
+        return Err(format!("'{}' is not a Git repository", repo_path));
+    }
+
+    let file = file_path.trim();
+    match strategy.trim() {
+        "ours" | "theirs" => {
+            let flag = if strategy.trim() == "ours" {
+                "--ours"
+            } else {
+                "--theirs"
+            };
+            let checkout_out = create_git_command(repo_path)
+                .args(["checkout", flag, "--", file])
+                .output()
+                .map_err(|e| format!("Failed to resolve conflict ({}): {}", strategy, e))?;
+
+            if !checkout_out.status.success() {
+                let err = String::from_utf8_lossy(&checkout_out.stderr)
+                    .trim()
+                    .to_string();
+                return Err(if !err.is_empty() {
+                    err
+                } else {
+                    format!("Failed to checkout {} version.", strategy)
+                });
+            }
+
+            let add_out = create_git_command(repo_path)
+                .args(["add", "--", file])
+                .output()
+                .map_err(|e| format!("Failed to stage resolved file: {}", e))?;
+
+            if !add_out.status.success() {
+                let err = String::from_utf8_lossy(&add_out.stderr).trim().to_string();
+                return Err(if !err.is_empty() {
+                    err
+                } else {
+                    "Failed to stage resolved file.".to_string()
+                });
+            }
+
+            Ok(format!("Resolved '{}' using {}", file, strategy))
+        }
+        "mark_resolved" => {
+            let add_out = create_git_command(repo_path)
+                .args(["add", "--", file])
+                .output()
+                .map_err(|e| format!("Failed to mark file as resolved: {}", e))?;
+
+            if !add_out.status.success() {
+                let err = String::from_utf8_lossy(&add_out.stderr).trim().to_string();
+                return Err(if !err.is_empty() {
+                    err
+                } else {
+                    "Failed to stage resolved file.".to_string()
+                });
+            }
+
+            Ok(format!("Marked '{}' as resolved", file))
+        }
+        other => Err(format!("Invalid conflict resolution strategy: '{}'", other)),
+    }
 }

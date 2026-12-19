@@ -463,3 +463,20 @@ export async function resetToCommit(
 ): Promise<string> {
   return invoke<string>("reset_to_commit", { path, hash, mode });
 }
+
+export async function applyHunkPatch(
+  path: string,
+  patch: string,
+  cached: boolean,
+  reverse: boolean,
+): Promise<void> {
+  return invoke<void>("apply_hunk_patch", { path, patch, cached, reverse });
+}
+
+export async function resolveConflict(
+  path: string,
+  filePath: string,
+  strategy: "ours" | "theirs" | "mark_resolved",
+): Promise<string> {
+  return invoke<string>("resolve_conflict", { path, filePath, strategy });
+}

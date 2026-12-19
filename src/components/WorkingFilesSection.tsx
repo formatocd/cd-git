@@ -101,6 +101,23 @@ export const WorkingFilesSection: React.FC<WorkingFilesSectionProps> = ({
     };
   }, []);
 
+  // Prune selectedPaths whenever the files list changes so stale selections never linger
+  useEffect(() => {
+    const validPaths = new Set(files.map((f) => f.path));
+    setSelectedPaths((prev) => {
+      let changed = false;
+      const next = new Set<string>();
+      for (const p of prev) {
+        if (validPaths.has(p)) {
+          next.add(p);
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [files]);
+
   const handleFileContextMenu = useCallback(
     (file: WorkingFile, e: React.MouseEvent) => {
       e.preventDefault();
@@ -510,31 +527,42 @@ export const WorkingFilesSection: React.FC<WorkingFilesSectionProps> = ({
           </div>
 
           {/* Batch Action Button */}
-          {selectedPaths.size > 0 && (
-            <button
-              onClick={() => {
-                onBatchAction(Array.from(selectedPaths));
-                setSelectedPaths(new Set());
-              }}
-              className={`text-[10px] font-semibold px-2 py-0.5 rounded transition cursor-pointer shadow-sm ${
-                isStaged
-                  ? "bg-rose-600/90 hover:bg-rose-500 text-white"
-                  : "bg-emerald-600 hover:bg-emerald-500 text-white"
-              }`}
-            >
-              {batchActionLabel} ({selectedPaths.size})
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={files.length === 0 || selectedPaths.size === 0}
+            onClick={() => {
+              onBatchAction(Array.from(selectedPaths));
+              setSelectedPaths(new Set());
+            }}
+            className={`text-[10px] font-semibold px-2 py-0.5 rounded transition shadow-sm ${
+              files.length === 0 || selectedPaths.size === 0
+                ? "bg-zinc-800/80 text-zinc-500 border border-zinc-700/50 cursor-not-allowed"
+                : isStaged
+                ? "bg-rose-600/90 hover:bg-rose-500 text-white cursor-pointer"
+                : "bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+            }`}
+          >
+            {selectedPaths.size > 0 ? `${batchActionLabel} (${selectedPaths.size})` : batchActionLabel}
+          </button>
 
           {/* All Action Button */}
-          {files.length > 0 && (
-            <button
-              onClick={onAllAction}
-              className="text-[10px] text-zinc-400 hover:text-zinc-200 hover:bg-zinc-700/60 px-2 py-0.5 rounded transition cursor-pointer"
-            >
-              {allActionLabel}
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={files.length === 0}
+            onClick={() => {
+              setSelectedPaths(new Set());
+              onAllAction();
+            }}
+            className={`text-[10px] font-semibold px-2 py-0.5 rounded border transition ${
+              files.length === 0
+                ? "bg-zinc-800/80 text-zinc-500 border-zinc-700/50 cursor-not-allowed"
+                : isStaged
+                ? "bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 border-rose-700/60 cursor-pointer"
+                : "bg-emerald-950/60 hover:bg-emerald-900/70 text-emerald-300 border-emerald-700/60 cursor-pointer"
+            }`}
+          >
+            {allActionLabel}
+          </button>
         </div>
       </div>
 

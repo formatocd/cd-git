@@ -326,6 +326,21 @@ fn reset_to_commit(path: String, hash: String, mode: String) -> Result<String, S
     git::reset_to_commit(&path, &hash, &mode)
 }
 
+#[tauri::command]
+fn apply_hunk_patch(
+    path: String,
+    patch: String,
+    cached: bool,
+    reverse: bool,
+) -> Result<(), String> {
+    git::apply_hunk_patch(&path, &patch, cached, reverse)
+}
+
+#[tauri::command]
+fn resolve_conflict(path: String, file_path: String, strategy: String) -> Result<String, String> {
+    git::resolve_conflict(&path, &file_path, &strategy)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -384,7 +399,9 @@ pub fn run() {
             checkout_commit,
             cherry_pick_commit,
             revert_commit,
-            reset_to_commit
+            reset_to_commit,
+            apply_hunk_patch,
+            resolve_conflict
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
