@@ -7,8 +7,8 @@ use std::process::{Command, Stdio};
 use std::os::windows::process::CommandExt;
 
 use crate::models::{
-    AheadBehind, Branch, Commit, CommitWithGraph, FileChange, MergeResult, RemoteInfo, RepoSummary,
-    StashEntry, TagInfo, WorkflowConfig, WorkingFile, WorkingTreeStatus,
+    AheadBehind, Branch, Commit, CommitHookStatus, CommitWithGraph, FileChange, MergeResult,
+    RemoteInfo, RepoSummary, StashEntry, TagInfo, WorkflowConfig, WorkingFile, WorkingTreeStatus,
 };
 
 #[cfg(windows)]
@@ -2523,4 +2523,126 @@ pub fn workflow_finish(
         message: messages.join("\n"),
         conflicts: vec![],
     })
+}
+
+// ---------------------------------------------------------
+// Git Hooks (prepare-commit-msg)
+// ---------------------------------------------------------
+
+fn resolve_prepare_commit_msg_path(repo_path: &str) -> Result<PathBuf, String> {
+    let output = create_git_command(repo_path)
+        .args(["rev-parse", "--git-path", "hooks/prepare-commit-msg"])
+        .output()
+        .map_err(|e| format!("Failed to resolve hook path: {}", e))?;
+
+    if output.status.success() {
+        let rel = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if !rel.is_empty() {
+            let p = PathBuf::from(&rel);
+            return Ok(if p.is_absolute() {
+                p
+            } else {
+                Path::new(repo_path).join(p)
+            });
+        }
+    }
+
+    Ok(Path::new(repo_path)
+        .join(".git")
+        .join("hooks")
+        .join("prepare-commit-msg"))
+}
+
+pub fn get_prepare_commit_msg_hook(repo_path: &str) -> Result<CommitHookStatus, String> {
+    if !is_git_repo(repo_path) {
+        return Err(format!("'{}' is not a Git repository", repo_path));
+    }
+
+    let hook_path = resolve_prepare_commit_msg_path(repo_path)?;
+    if !hook_path.exists() {
+        return Ok(CommitHookStatus {
+            exists: false,
+            is_executable: false,
+            managed_by_easygit: false,
+            preset: "none".to_string(),
+            content: String::new(),
+        });
+    }
+
+    let content = fs::read_to_string(&hook_path)
+        .map_err(|e| format!("Failed to read prepare-commit-msg hook: {}", e))?;
+
+    #[cfg(unix)]
+    let is_executable = {
+        use std::os::unix::fs::PermissionsExt;
+        fs::metadata(&hook_path)
+            .map(|m| (m.permissions().mode() & 0o111) != 0)
+            .unwrap_or(false)
+    };
+    #[cfg(not(unix))]
+    let is_executable = true;
+
+    let managed_by_easygit = content.contains("# Managed by easy-git");
+    let preset = if content.contains("# easy-git-preset: github") {
+        "github".to_string()
+    } else if content.contains("# easy-git-preset: jira") {
+        "jira".to_string()
+    } else if managed_by_easygit {
+        "custom".to_string()
+    } else {
+        "custom".to_string()
+    };
+
+    Ok(CommitHookStatus {
+        exists: true,
+        is_executable,
+        managed_by_easygit,
+        preset,
+        content,
+    })
+}
+
+pub fn install_prepare_commit_msg_hook(
+    repo_path: &str,
+    content: &str,
+) -> Result<CommitHookStatus, String> {
+    if !is_git_repo(repo_path) {
+        return Err(format!("'{}' is not a Git repository", repo_path));
+    }
+
+    let hook_path = resolve_prepare_commit_msg_path(repo_path)?;
+    if let Some(parent) = hook_path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create hooks directory: {}", e))?;
+    }
+
+    let normalized = content.replace("\r\n", "\n");
+    fs::write(&hook_path, normalized.as_bytes())
+        .map_err(|e| format!("Failed to write prepare-commit-msg hook: {}", e))?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = fs::metadata(&hook_path)
+            .map_err(|e| format!("Failed to read hook permissions: {}", e))?
+            .permissions();
+        perms.set_mode(0o755);
+        fs::set_permissions(&hook_path, perms)
+            .map_err(|e| format!("Failed to set executable permissions on hook: {}", e))?;
+    }
+
+    get_prepare_commit_msg_hook(repo_path)
+}
+
+pub fn remove_prepare_commit_msg_hook(repo_path: &str) -> Result<(), String> {
+    if !is_git_repo(repo_path) {
+        return Err(format!("'{}' is not a Git repository", repo_path));
+    }
+
+    let hook_path = resolve_prepare_commit_msg_path(repo_path)?;
+    if hook_path.exists() {
+        fs::remove_file(&hook_path)
+            .map_err(|e| format!("Failed to remove prepare-commit-msg hook: {}", e))?;
+    }
+    Ok(())
 }

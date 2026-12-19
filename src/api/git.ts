@@ -114,6 +114,14 @@ export interface WorkflowConfig {
   version_tag_prefix: string;
 }
 
+export interface CommitHookStatus {
+  exists: boolean;
+  is_executable: boolean;
+  managed_by_easygit: boolean;
+  preset: string;
+  content: string;
+}
+
 export async function isGitRepo(path: string): Promise<boolean> {
   return invoke<boolean>("is_git_repo", { path });
 }
@@ -531,4 +539,19 @@ export async function workflowFinish(
     tagName: tagName || null,
     tagMessage: tagMessage || null,
   });
+}
+
+export async function getPrepareCommitMsgHook(path: string): Promise<CommitHookStatus> {
+  return invoke<CommitHookStatus>("get_prepare_commit_msg_hook", { path });
+}
+
+export async function installPrepareCommitMsgHook(
+  path: string,
+  content: string,
+): Promise<CommitHookStatus> {
+  return invoke<CommitHookStatus>("install_prepare_commit_msg_hook", { path, content });
+}
+
+export async function removePrepareCommitMsgHook(path: string): Promise<void> {
+  return invoke<void>("remove_prepare_commit_msg_hook", { path });
 }

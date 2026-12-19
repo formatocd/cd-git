@@ -120,3 +120,12 @@ pub struct WorkflowConfig {
     pub hotfix_prefix: String,
     pub version_tag_prefix: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CommitHookStatus {
+    pub exists: bool,
+    pub is_executable: bool,
+    pub managed_by_easygit: bool,
+    pub preset: String,
+    pub content: String,
+}
