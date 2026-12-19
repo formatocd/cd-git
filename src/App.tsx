@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { open, ask } from "@tauri-apps/plugin-dialog";
 import {
+  isGitRepo,
   openRepository,
   getCommitGraph,
   getBranches,
@@ -64,6 +65,9 @@ import { WorkflowModal } from "./components/WorkflowModal";
 import { HooksModal } from "./components/HooksModal";
 import {
   FolderOpen,
+  Folder,
+  ChevronDown,
+  X,
   GitBranch,
   GitCommit,
   GitPullRequest,
@@ -88,6 +92,38 @@ import {
   Hash,
 } from "./components/Icons";
 import "./App.css";
+
+interface OpenRepoTab {
+  path: string;
+  name: string;
+}
+
+interface RecentRepo {
+  path: string;
+  name: string;
+  lastOpened: number;
+}
+
+const STORAGE_TABS_KEY = "easygit.openTabs";
+const STORAGE_ACTIVE_KEY = "easygit.activeRepoPath";
+const STORAGE_RECENT_KEY = "easygit.recentRepos";
+const DEFAULT_REPO_PATH = "D:\\Usuarios\\Carlos\\Proyectos\\Rust\\git_client";
+
+function getRepoFolderName(repoPath: string): string {
+  const cleaned = repoPath.replace(/[\\/]+$/, "");
+  const parts = cleaned.split(/[\\/]/);
+  return parts[parts.length - 1] || repoPath;
+}
+
+function readJsonStorage<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
 
 function App() {
   const [repoPath, setRepoPath] = useState("");
@@ -171,6 +207,44 @@ function App() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [openTabs, setOpenTabs] = useState<OpenRepoTab[]>(() =>
+    readJsonStorage<OpenRepoTab[]>(STORAGE_TABS_KEY, []),
+  );
+  const [recentRepos, setRecentRepos] = useState<RecentRepo[]>(() =>
+    readJsonStorage<RecentRepo[]>(STORAGE_RECENT_KEY, []),
+  );
+  const [isRecentMenuOpen, setIsRecentMenuOpen] = useState(false);
+  const [invalidRepoPaths, setInvalidRepoPaths] = useState<Set<string>>(new Set());
+  const [missingActiveRepoError, setMissingActiveRepoError] = useState<string | null>(null);
+
+  const validateKnownRepos = useCallback(async (paths: string[]) => {
+    const unique = Array.from(new Set(paths.map((p) => p.trim()).filter(Boolean)));
+    if (unique.length === 0) return;
+
+    const results = await Promise.all(
+      unique.map(async (p) => {
+        try {
+          const ok = await isGitRepo(p);
+          return { path: p, ok };
+        } catch {
+          return { path: p, ok: false };
+        }
+      }),
+    );
+
+    setInvalidRepoPaths((prev) => {
+      const next = new Set(prev);
+      for (const r of results) {
+        const key = r.path.toLowerCase();
+        if (r.ok) {
+          next.delete(key);
+        } else {
+          next.add(key);
+        }
+      }
+      return next;
+    });
+  }, []);
 
   function formatDate(timestamp: number) {
     if (!timestamp) return "—";
@@ -184,10 +258,14 @@ function App() {
     });
   }
 
-  async function loadRepository(path: string) {
-    if (!path.trim()) return;
+  async function loadRepository(
+    path: string,
+    options?: { switchEvenIfInvalid?: boolean },
+  ) {
+    if (!path.trim()) return false;
     setLoading(true);
     setError(null);
+    setMissingActiveRepoError(null);
 
     try {
       const repoSummary = await openRepository(path);
@@ -214,6 +292,43 @@ function App() {
       setStashDiffText(null);
       setRepoPath(path);
 
+      setInvalidRepoPaths((prev) => {
+        const key = path.toLowerCase();
+        if (!prev.has(key)) return prev;
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
+
+      const resolvedName = repoSummary.name || getRepoFolderName(path);
+
+      setOpenTabs((prev) => {
+        const exists = prev.some((t) => t.path.toLowerCase() === path.toLowerCase());
+        const next = exists
+          ? prev.map((t) =>
+              t.path.toLowerCase() === path.toLowerCase()
+                ? { path, name: resolvedName }
+                : t,
+            )
+          : [...prev, { path, name: resolvedName }];
+        localStorage.setItem(STORAGE_TABS_KEY, JSON.stringify(next));
+        return next;
+      });
+
+      setRecentRepos((prev) => {
+        const filtered = prev.filter(
+          (r) => r.path.toLowerCase() !== path.toLowerCase(),
+        );
+        const next = [
+          { path, name: resolvedName, lastOpened: Date.now() },
+          ...filtered,
+        ].slice(0, 15);
+        localStorage.setItem(STORAGE_RECENT_KEY, JSON.stringify(next));
+        return next;
+      });
+
+      localStorage.setItem(STORAGE_ACTIVE_KEY, path);
+
       if (repoCommits.length > 0) {
         const firstRealCommit = repoCommits.find((c) => c.hash !== "uncommitted") || null;
         setSelectedCommit(firstRealCommit);
@@ -223,11 +338,93 @@ function App() {
         setSelectedFile(null);
         setDiffText(null);
       }
+      return true;
     } catch (err: unknown) {
-      setError(typeof err === "string" ? err : String(err));
+      const msg = typeof err === "string" ? err : String(err);
+      setInvalidRepoPaths((prev) => {
+        const next = new Set(prev);
+        next.add(path.toLowerCase());
+        return next;
+      });
+
+      if (options?.switchEvenIfInvalid) {
+        setRepoPath(path);
+        setSummary(null);
+        setBranches([]);
+        setCommits([]);
+        setRemotes([]);
+        setStashes([]);
+        setTags([]);
+        setSelectedCommit(null);
+        setMissingActiveRepoError(msg);
+        localStorage.setItem(STORAGE_ACTIVE_KEY, path);
+      } else {
+        showError("Failed to Open Repository", msg);
+      }
+      return false;
     } finally {
       setLoading(false);
     }
+  }
+
+  async function handleSelectRecentRepo(rec: RecentRepo) {
+    setIsRecentMenuOpen(false);
+    const valid = await isGitRepo(rec.path).catch(() => false);
+    if (!valid) {
+      setInvalidRepoPaths((prev) => {
+        const next = new Set(prev);
+        next.add(rec.path.toLowerCase());
+        return next;
+      });
+
+      const removeIt = await ask(
+        `The repository '${rec.name}' could not be found at:\n${rec.path}\n\nDo you want to remove it from Recent Repositories?`,
+        {
+          title: "Repository Not Found",
+          kind: "warning",
+          okLabel: "Remove from Recent",
+          cancelLabel: "Keep",
+        },
+      );
+
+      if (removeIt) {
+        setRecentRepos((prev) => {
+          const next = prev.filter((r) => r.path.toLowerCase() !== rec.path.toLowerCase());
+          localStorage.setItem(STORAGE_RECENT_KEY, JSON.stringify(next));
+          return next;
+        });
+      }
+      return;
+    }
+
+    await loadRepository(rec.path);
+  }
+
+  async function handleCloseTab(tabPath: string, e: React.MouseEvent) {
+    e.stopPropagation();
+    const remaining = openTabs.filter((t) => t.path !== tabPath);
+    setOpenTabs(remaining);
+    localStorage.setItem(STORAGE_TABS_KEY, JSON.stringify(remaining));
+
+    if (repoPath === tabPath && remaining.length > 0) {
+      await loadRepository(remaining[remaining.length - 1].path, {
+        switchEvenIfInvalid: true,
+      });
+    }
+  }
+
+  function handleRemoveRecent(targetPath: string, e: React.MouseEvent) {
+    e.stopPropagation();
+    setRecentRepos((prev) => {
+      const next = prev.filter((r) => r.path !== targetPath);
+      localStorage.setItem(STORAGE_RECENT_KEY, JSON.stringify(next));
+      return next;
+    });
+  }
+
+  function handleClearRecents() {
+    setRecentRepos([]);
+    localStorage.removeItem(STORAGE_RECENT_KEY);
   }
 
   async function handleSelectFolder() {
@@ -401,10 +598,44 @@ function App() {
     };
   }, [selectedStash?.reference, selectedStash?.hash, selectedStashFile?.path, repoPath]);
 
-  // Load current repository initially
+  // Load saved/default repository initially & validate known repos
   useEffect(() => {
-    loadRepository("D:\\Usuarios\\Carlos\\Proyectos\\Rust\\git_client");
+    const savedActive = localStorage.getItem(STORAGE_ACTIVE_KEY);
+    const savedTabs = readJsonStorage<OpenRepoTab[]>(STORAGE_TABS_KEY, []);
+    const savedRecent = readJsonStorage<RecentRepo[]>(STORAGE_RECENT_KEY, []);
+    const initialPath = savedActive || savedTabs[0]?.path || DEFAULT_REPO_PATH;
+
+    validateKnownRepos([
+      ...savedTabs.map((t) => t.path),
+      ...savedRecent.map((r) => r.path),
+    ]);
+
+    loadRepository(initialPath, { switchEvenIfInvalid: true }).then((ok) => {
+      if (!ok && savedTabs.length === 0 && initialPath !== DEFAULT_REPO_PATH) {
+        loadRepository(DEFAULT_REPO_PATH);
+      }
+    });
   }, []);
+
+  // Re-validate tabs & recent repos when opening the Recent dropdown or regaining focus
+  useEffect(() => {
+    if (!isRecentMenuOpen) return;
+    validateKnownRepos([
+      ...openTabs.map((t) => t.path),
+      ...recentRepos.map((r) => r.path),
+    ]);
+  }, [isRecentMenuOpen, openTabs, recentRepos, validateKnownRepos]);
+
+  useEffect(() => {
+    const onWindowFocus = () => {
+      validateKnownRepos([
+        ...openTabs.map((t) => t.path),
+        ...recentRepos.map((r) => r.path),
+      ]);
+    };
+    window.addEventListener("focus", onWindowFocus);
+    return () => window.removeEventListener("focus", onWindowFocus);
+  }, [openTabs, recentRepos, validateKnownRepos]);
 
   const refreshAll = useCallback(async (force = false) => {
     if (!repoPath) return;
@@ -547,9 +778,15 @@ function App() {
   );
 
   useEffect(() => {
-    const closeMenu = () => setCommitContextMenu(null);
+    const closeMenu = () => {
+      setCommitContextMenu(null);
+      setIsRecentMenuOpen(false);
+    };
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setCommitContextMenu(null);
+      if (e.key === "Escape") {
+        setCommitContextMenu(null);
+        setIsRecentMenuOpen(false);
+      }
     };
     window.addEventListener("click", closeMenu);
     window.addEventListener("keydown", handleKeyDown);
@@ -1252,13 +1489,129 @@ function App() {
             <span className="font-bold text-base tracking-tight text-white">easy-git</span>
           </div>
 
-          <button
-            onClick={handleSelectFolder}
-            className="flex items-center space-x-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium rounded transition cursor-pointer"
-          >
-            <FolderOpen size={15} className="text-sky-400" />
-            <span>Open Repo</span>
-          </button>
+          <div className="relative flex items-center">
+            <button
+              onClick={handleSelectFolder}
+              className="flex items-center space-x-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium rounded-l transition cursor-pointer border-r border-zinc-700/80"
+              title="Open Git repository folder"
+            >
+              <FolderOpen size={15} className="text-sky-400" />
+              <span>Open Repo</span>
+            </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsRecentMenuOpen((v) => !v);
+              }}
+              className="px-1.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs rounded-r transition cursor-pointer"
+              title="Recent Repositories"
+            >
+              <ChevronDown size={14} />
+            </button>
+
+            {isRecentMenuOpen && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute left-0 top-full mt-1.5 w-80 bg-zinc-900 border border-zinc-700 rounded-md shadow-2xl z-50 overflow-hidden text-xs"
+              >
+                <div className="px-3 py-2 bg-[#232327] border-b border-zinc-800 flex items-center justify-between">
+                  <span className="font-semibold text-zinc-300 text-[11px] uppercase tracking-wider">
+                    Recent Repositories
+                  </span>
+                  {recentRepos.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleClearRecents}
+                      className="text-[10px] text-zinc-400 hover:text-red-300 transition cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                <div className="max-h-64 overflow-y-auto divide-y divide-zinc-800/50">
+                  {recentRepos.length === 0 ? (
+                    <div className="p-3 text-center text-zinc-500 text-[11px] italic">
+                      No recent repositories yet
+                    </div>
+                  ) : (
+                    recentRepos.map((rec) => {
+                      const isActive = rec.path.toLowerCase() === repoPath.toLowerCase();
+                      const isMissing = invalidRepoPaths.has(rec.path.toLowerCase());
+                      return (
+                        <div
+                          key={rec.path}
+                          onClick={() => handleSelectRecentRepo(rec)}
+                          className={`group px-3 py-2 flex items-center justify-between gap-2 cursor-pointer transition ${
+                            isActive
+                              ? "bg-sky-600/15 text-sky-200"
+                              : isMissing
+                              ? "hover:bg-amber-950/30 text-zinc-400"
+                              : "hover:bg-zinc-800/80 text-zinc-200"
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center space-x-1.5">
+                              {isMissing ? (
+                                <AlertTriangle
+                                  size={12}
+                                  className="text-amber-400 shrink-0"
+                                />
+                              ) : (
+                                <Folder
+                                  size={12}
+                                  className={isActive ? "text-sky-400 shrink-0" : "text-zinc-400 shrink-0"}
+                                />
+                              )}
+                              <span className={`font-medium truncate ${isMissing ? "text-amber-200/90" : ""}`}>
+                                {rec.name}
+                              </span>
+                              {isActive && !isMissing && (
+                                <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                                  Active
+                                </span>
+                              )}
+                              {isMissing && (
+                                <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                  Not found
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[10px] text-zinc-500 font-mono truncate pl-4">
+                              {rec.path}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => handleRemoveRecent(rec.path, e)}
+                            className="p-1 rounded text-zinc-500 hover:text-red-400 hover:bg-red-950/40 opacity-0 group-hover:opacity-100 transition cursor-pointer shrink-0"
+                            title="Remove from recent list"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="p-1.5 bg-[#1b1b1e] border-t border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsRecentMenuOpen(false);
+                      handleSelectFolder();
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded hover:bg-zinc-800 text-sky-400 font-medium text-left flex items-center space-x-1.5 cursor-pointer transition"
+                  >
+                    <FolderOpen size={13} />
+                    <span>Browse Folder...</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
 
           <div className="h-4 w-px bg-zinc-700 mx-1" />
 
@@ -1397,6 +1750,64 @@ function App() {
         )}
       </header>
 
+      {/* REPOSITORY TABS BAR */}
+      {openTabs.length > 0 && (
+        <div className="bg-[#18181b] border-b border-zinc-800 px-2 flex items-center space-x-1 overflow-x-auto shrink-0 h-8">
+          {openTabs.map((tab) => {
+            const isActive = tab.path.toLowerCase() === repoPath.toLowerCase();
+            const isMissing = invalidRepoPaths.has(tab.path.toLowerCase());
+            return (
+              <div
+                key={tab.path}
+                onClick={() => {
+                  if (!isActive || missingActiveRepoError) {
+                    loadRepository(tab.path, { switchEvenIfInvalid: true });
+                  }
+                }}
+                title={isMissing ? `Repository not found: ${tab.path}` : tab.path}
+                className={`group flex items-center space-x-1.5 px-2.5 py-1 rounded-t text-[11px] cursor-pointer transition max-w-48 shrink-0 border-t border-x ${
+                  isActive
+                    ? isMissing
+                      ? "bg-[#202023] text-amber-300 font-semibold border-amber-700/60 border-b-[#202023]"
+                      : "bg-[#202023] text-zinc-100 font-semibold border-zinc-700/80 border-b-[#202023]"
+                    : isMissing
+                    ? "bg-transparent text-amber-300/80 hover:text-amber-200 hover:bg-amber-950/30 border-transparent"
+                    : "bg-transparent text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 border-transparent"
+                }`}
+              >
+                {isMissing ? (
+                  <AlertTriangle size={12} className="text-amber-400 shrink-0" />
+                ) : (
+                  <Folder
+                    size={12}
+                    className={isActive ? "text-sky-400 shrink-0" : "text-zinc-500 shrink-0"}
+                  />
+                )}
+                <span className="truncate">{tab.name}</span>
+                {openTabs.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={(e) => handleCloseTab(tab.path, e)}
+                    className="p-0.5 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-700/70 opacity-60 group-hover:opacity-100 transition cursor-pointer shrink-0"
+                    title="Close tab"
+                  >
+                    <X size={11} />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+          <button
+            type="button"
+            onClick={handleSelectFolder}
+            className="p-1 rounded text-zinc-400 hover:text-sky-400 hover:bg-zinc-800/70 transition cursor-pointer shrink-0"
+            title="Open repository in new tab"
+          >
+            <Plus size={13} />
+          </button>
+        </div>
+      )}
+
       {/* CONFLICT / MERGE IN PROGRESS BANNER */}
       {summary?.is_merging && (
         <div className="bg-amber-950/90 border-b border-amber-600/70 px-4 py-2 flex items-center justify-between text-xs text-amber-200 shrink-0 shadow-inner z-20">
@@ -1428,7 +1839,52 @@ function App() {
       )}
 
       {/* 2. MAIN BODY */}
-      <div className="flex flex-1 overflow-hidden">
+      <div className="flex flex-1 overflow-hidden relative">
+        {missingActiveRepoError && (
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#141416]/95 backdrop-blur-xs p-6">
+            <div className="w-full max-w-md bg-[#1f1f23] border border-amber-700/70 rounded-lg shadow-2xl overflow-hidden text-xs text-zinc-200">
+              <div className="px-4 py-3 bg-[#272522] border-b border-amber-700/50 flex items-center space-x-2 font-semibold text-sm text-amber-200">
+                <AlertTriangle size={17} className="text-amber-400 shrink-0" />
+                <span>Repository Not Found</span>
+              </div>
+              <div className="p-4 space-y-3">
+                <p className="text-zinc-300 leading-relaxed">
+                  This repository could not be opened because the folder was moved, deleted, or is no longer a valid Git repository.
+                </p>
+                <div className="px-2.5 py-2 bg-[#141416] border border-zinc-800 rounded font-mono text-[11px] text-amber-200/90 break-all">
+                  {repoPath}
+                </div>
+              </div>
+              <div className="px-4 py-3 bg-[#242428] border-t border-zinc-800 flex items-center justify-end space-x-2">
+                <button
+                  type="button"
+                  onClick={() => loadRepository(repoPath, { switchEvenIfInvalid: true })}
+                  className="px-3 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium transition cursor-pointer"
+                >
+                  Retry
+                </button>
+                {openTabs.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      handleCloseTab(repoPath, e);
+                      setRecentRepos((prev) => {
+                        const next = prev.filter(
+                          (r) => r.path.toLowerCase() !== repoPath.toLowerCase(),
+                        );
+                        localStorage.setItem(STORAGE_RECENT_KEY, JSON.stringify(next));
+                        return next;
+                      });
+                    }}
+                    className="px-3.5 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold transition cursor-pointer shadow"
+                  >
+                    Close Tab &amp; Remove
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
         {/* LEFT SIDEBAR (SourceTree Style) */}
         <aside className="w-56 bg-[#1b1b1e] border-r border-zinc-800 flex flex-col shrink-0 text-xs">
           <div className="p-3 border-b border-zinc-800/80 font-semibold text-zinc-400 uppercase tracking-wider text-[10px]">
