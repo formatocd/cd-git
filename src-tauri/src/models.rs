@@ -108,3 +108,15 @@ pub struct TagInfo {
     pub tagger: String,
     pub timestamp: i64,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkflowConfig {
+    pub initialized: bool,
+    pub mode: String,
+    pub main_branch: String,
+    pub develop_branch: String,
+    pub feature_prefix: String,
+    pub release_prefix: String,
+    pub hotfix_prefix: String,
+    pub version_tag_prefix: String,
+}
