@@ -57,8 +57,10 @@ esac
 function buildGithubScript(format: GithubFormat, prefixes: string[]): string {
   const transformLine =
     format === "prefix"
-      ? `sed -i.bak -e "1s/^/[#$ISSUE_ID] /" "$COMMIT_MSG_FILE"`
-      : `sed -i.bak -e "1s/$/ #$ISSUE_ID/" "$COMMIT_MSG_FILE"`;
+      ? `TMP_MSG=$(cat "$COMMIT_MSG_FILE")
+printf "%s\\n" "$TMP_MSG" | sed -e "1s/^/[#$ISSUE_ID] /" > "$COMMIT_MSG_FILE"`
+      : `TMP_MSG=$(cat "$COMMIT_MSG_FILE")
+printf "%s\\n" "$TMP_MSG" | sed -e "1s/$/ #$ISSUE_ID/" > "$COMMIT_MSG_FILE"`;
 
   return `#!/bin/sh
 # Managed by easy-git
@@ -84,17 +86,19 @@ if grep -q "#$ISSUE_ID" "$COMMIT_MSG_FILE" 2>/dev/null; then
 fi
 
 ${transformLine}
-rm -f "$COMMIT_MSG_FILE.bak"
 `;
 }
 
 function buildJiraScript(format: JiraFormat, prefixes: string[]): string {
   const transformLine =
     format === "colon_prefix"
-      ? `sed -i.bak -e "1s/^/$TICKET_KEY: /" "$COMMIT_MSG_FILE"`
+      ? `TMP_MSG=$(cat "$COMMIT_MSG_FILE")
+printf "%s\\n" "$TMP_MSG" | sed -e "1s/^/$TICKET_KEY: /" > "$COMMIT_MSG_FILE"`
       : format === "suffix"
-      ? `sed -i.bak -e "1s/$/ ($TICKET_KEY)/" "$COMMIT_MSG_FILE"`
-      : `sed -i.bak -e "1s/^/[$TICKET_KEY] /" "$COMMIT_MSG_FILE"`;
+      ? `TMP_MSG=$(cat "$COMMIT_MSG_FILE")
+printf "%s\\n" "$TMP_MSG" | sed -e "1s/$/ ($TICKET_KEY)/" > "$COMMIT_MSG_FILE"`
+      : `TMP_MSG=$(cat "$COMMIT_MSG_FILE")
+printf "%s\\n" "$TMP_MSG" | sed -e "1s/^/[$TICKET_KEY] /" > "$COMMIT_MSG_FILE"`;
 
   return `#!/bin/sh
 # Managed by easy-git
@@ -120,7 +124,6 @@ if grep -qi "$TICKET_KEY" "$COMMIT_MSG_FILE" 2>/dev/null; then
 fi
 
 ${transformLine}
-rm -f "$COMMIT_MSG_FILE.bak"
 `;
 }
 
