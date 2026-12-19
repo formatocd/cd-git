@@ -5,6 +5,7 @@ import {
   getPrepareCommitMsgHook,
   installPrepareCommitMsgHook,
   removePrepareCommitMsgHook,
+  testPrepareCommitMsgHook,
 } from "../api/git";
 import {
   Hash,
@@ -26,7 +27,34 @@ type HookPreset = "github" | "jira" | "custom";
 type GithubFormat = "append" | "prefix";
 type JiraFormat = "bracket_prefix" | "colon_prefix" | "suffix";
 
-function buildGithubScript(format: GithubFormat): string {
+const STANDARD_PREFIXES = [
+  "feature/",
+  "fix/",
+  "bugfix/",
+  "hotfix/",
+  "release/",
+] as const;
+
+const DEFAULT_PREFIXES = ["feature/", "fix/", "bugfix/", "hotfix/"];
+
+function buildBranchFilterBlock(prefixes: string[]): string {
+  const clean = prefixes.map((p) => p.trim()).filter(Boolean);
+  if (clean.length === 0) {
+    return "";
+  }
+  const patterns = clean
+    .map((p) => (p.endsWith("*") ? p : `${p}*`))
+    .join("|");
+  return `
+# Apply only to selected branch prefixes
+case "$BRANCH_NAME" in
+  ${patterns}) ;;
+  *) exit 0 ;;
+esac
+`;
+}
+
+function buildGithubScript(format: GithubFormat, prefixes: string[]): string {
   const transformLine =
     format === "prefix"
       ? `sed -i.bak -e "1s/^/[#$ISSUE_ID] /" "$COMMIT_MSG_FILE"`
@@ -44,6 +72,7 @@ case "$COMMIT_SOURCE" in
 esac
 
 BRANCH_NAME=$(git symbolic-ref --short HEAD 2>/dev/null || true)
+${buildBranchFilterBlock(prefixes)}
 ISSUE_ID=$(printf "%s" "$BRANCH_NAME" | sed -n 's/.*\\/\\([0-9][0-9]*\\).*/\\1/p')
 
 if [ -z "$ISSUE_ID" ]; then
@@ -59,7 +88,7 @@ rm -f "$COMMIT_MSG_FILE.bak"
 `;
 }
 
-function buildJiraScript(format: JiraFormat): string {
+function buildJiraScript(format: JiraFormat, prefixes: string[]): string {
   const transformLine =
     format === "colon_prefix"
       ? `sed -i.bak -e "1s/^/$TICKET_KEY: /" "$COMMIT_MSG_FILE"`
@@ -79,6 +108,7 @@ case "$COMMIT_SOURCE" in
 esac
 
 BRANCH_NAME=$(git symbolic-ref --short HEAD 2>/dev/null || true)
+${buildBranchFilterBlock(prefixes)}
 TICKET_KEY=$(printf "%s" "$BRANCH_NAME" | grep -oE '[A-Za-z][A-Za-z0-9_]+-[0-9]+' | head -n 1 | tr '[:lower:]' '[:upper:]')
 
 if [ -z "$TICKET_KEY" ]; then
@@ -92,6 +122,39 @@ fi
 ${transformLine}
 rm -f "$COMMIT_MSG_FILE.bak"
 `;
+}
+
+function renderDiffHighlight(original: string, result: string) {
+  if (result === original) {
+    return <span className="text-zinc-300">{result}</span>;
+  }
+  if (result.endsWith(original)) {
+    const addedPrefix = result.slice(0, result.length - original.length);
+    return (
+      <>
+        <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-1 py-0.2 rounded font-semibold">
+          {addedPrefix.trimEnd()}
+        </span>
+        <span>{original}</span>
+      </>
+    );
+  }
+  if (result.startsWith(original)) {
+    const addedSuffix = result.slice(original.length);
+    return (
+      <>
+        <span>{original}</span>
+        <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-1 py-0.2 rounded font-semibold">
+          {addedSuffix.trimStart()}
+        </span>
+      </>
+    );
+  }
+  return (
+    <span className="bg-emerald-500/15 text-emerald-200 border border-emerald-500/30 px-1 py-0.2 rounded">
+      {result}
+    </span>
+  );
 }
 
 export const HooksModal: React.FC<HooksModalProps> = ({
@@ -108,25 +171,57 @@ export const HooksModal: React.FC<HooksModalProps> = ({
   const [preset, setPreset] = useState<HookPreset>("github");
   const [githubFormat, setGithubFormat] = useState<GithubFormat>("append");
   const [jiraFormat, setJiraFormat] = useState<JiraFormat>("bracket_prefix");
+  const [selectedPrefixes, setSelectedPrefixes] = useState<string[]>(DEFAULT_PREFIXES);
   const [scriptContent, setScriptContent] = useState<string>(() =>
-    buildGithubScript("append"),
+    buildGithubScript("append", DEFAULT_PREFIXES),
   );
+
+  // Custom script test preview state
+  const SAMPLE_COMMIT_MESSAGE = "This is the commit text";
+  const CUSTOM_CANDIDATE_BRANCHES = [
+    "feature/PROJ-123-auth",
+    "feature/26-add-hooks",
+    "fix/42-bug",
+    "hotfix/99-urgent",
+  ] as const;
+  const [customMatchedBranch, setCustomMatchedBranch] = useState<string>("feature/PROJ-123-auth");
+  const [customPreviewResult, setCustomPreviewResult] = useState<string | null>(null);
+  const [customPreviewError, setCustomPreviewError] = useState<string | null>(null);
+  const [testingCustom, setTestingCustom] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !repoPath) {
       setError(null);
+      setCustomPreviewResult(null);
+      setCustomPreviewError(null);
       return;
     }
 
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setCustomPreviewResult(null);
+    setCustomPreviewError(null);
 
     getPrepareCommitMsgHook(repoPath)
       .then((res) => {
         if (cancelled) return;
         setStatus(res);
         if (res.exists) {
+          // Parse branch filter if present
+          const filterMatch = res.content.match(/case "\$BRANCH_NAME" in\n\s+([^\)]+)\)/);
+          const parsedPrefixes = filterMatch
+            ? filterMatch[1]
+                .split("|")
+                .map((p) => p.replace(/\*$/, "").trim())
+                .filter(Boolean)
+            : [];
+          if (parsedPrefixes.length > 0) {
+            setSelectedPrefixes(parsedPrefixes);
+          } else {
+            setSelectedPrefixes(DEFAULT_PREFIXES);
+          }
+
           if (res.preset === "github") {
             setPreset("github");
             setGithubFormat(
@@ -148,7 +243,8 @@ export const HooksModal: React.FC<HooksModalProps> = ({
         } else {
           setPreset("github");
           setGithubFormat("append");
-          setScriptContent(buildGithubScript("append"));
+          setSelectedPrefixes(DEFAULT_PREFIXES);
+          setScriptContent(buildGithubScript("append", DEFAULT_PREFIXES));
         }
       })
       .catch((err: unknown) => {
@@ -165,27 +261,92 @@ export const HooksModal: React.FC<HooksModalProps> = ({
     };
   }, [isOpen, repoPath]);
 
+  const handleTestCustomScript = async () => {
+    if (!scriptContent.trim() || testingCustom) return;
+    setTestingCustom(true);
+    setCustomPreviewError(null);
+    try {
+      let matchedOut = SAMPLE_COMMIT_MESSAGE;
+      let matchedBranch: string = CUSTOM_CANDIDATE_BRANCHES[0];
+
+      for (const candidate of CUSTOM_CANDIDATE_BRANCHES) {
+        const out = await testPrepareCommitMsgHook(
+          repoPath,
+          scriptContent,
+          SAMPLE_COMMIT_MESSAGE,
+          candidate,
+        );
+        if (out !== SAMPLE_COMMIT_MESSAGE) {
+          matchedOut = out;
+          matchedBranch = candidate;
+          break;
+        }
+      }
+
+      setCustomMatchedBranch(matchedBranch);
+      setCustomPreviewResult(matchedOut);
+    } catch (err: unknown) {
+      setCustomPreviewResult(null);
+      setCustomPreviewError(typeof err === "string" ? err : String(err));
+    } finally {
+      setTestingCustom(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isOpen || preset !== "custom" || !scriptContent.trim() || !repoPath) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      handleTestCustomScript();
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [isOpen, preset, scriptContent, repoPath]);
+
   if (!isOpen) return null;
+
+  const regenerateScript = (
+    nextPreset: HookPreset,
+    nextGhFmt: GithubFormat,
+    nextJiraFmt: JiraFormat,
+    nextPrefixes: string[],
+  ) => {
+    if (nextPreset === "github") {
+      setScriptContent(buildGithubScript(nextGhFmt, nextPrefixes));
+    } else if (nextPreset === "jira") {
+      setScriptContent(buildJiraScript(nextJiraFmt, nextPrefixes));
+    }
+  };
 
   const handleSelectPreset = (next: HookPreset) => {
     setPreset(next);
-    if (next === "github") {
-      setScriptContent(buildGithubScript(githubFormat));
-    } else if (next === "jira") {
-      setScriptContent(buildJiraScript(jiraFormat));
-    } else if (!scriptContent.trim()) {
-      setScriptContent("#!/bin/sh\n# Custom prepare-commit-msg hook\n");
+    setCustomPreviewResult(null);
+    setCustomPreviewError(null);
+    if (next === "custom") {
+      if (!scriptContent.trim()) {
+        setScriptContent("#!/bin/sh\n# Custom prepare-commit-msg hook\n");
+      }
+    } else {
+      regenerateScript(next, githubFormat, jiraFormat, selectedPrefixes);
     }
   };
 
   const handleGithubFormatChange = (fmt: GithubFormat) => {
     setGithubFormat(fmt);
-    setScriptContent(buildGithubScript(fmt));
+    regenerateScript("github", fmt, jiraFormat, selectedPrefixes);
   };
 
   const handleJiraFormatChange = (fmt: JiraFormat) => {
     setJiraFormat(fmt);
-    setScriptContent(buildJiraScript(fmt));
+    regenerateScript("jira", githubFormat, fmt, selectedPrefixes);
+  };
+
+  const handleTogglePrefix = (prefix: string) => {
+    const next = selectedPrefixes.includes(prefix)
+      ? selectedPrefixes.filter((p) => p !== prefix)
+      : [...selectedPrefixes, prefix];
+    setSelectedPrefixes(next);
+    regenerateScript(preset, githubFormat, jiraFormat, next);
   };
 
   const handleInstall = async () => {
@@ -380,85 +541,205 @@ export const HooksModal: React.FC<HooksModalProps> = ({
                 </div>
               </div>
 
-              {/* Format options */}
-              {preset === "github" && (
-                <div className="p-3 bg-[#18181b] border border-zinc-800 rounded-md space-y-2">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">
-                    GitHub / GitLab Format
-                  </span>
-                  <div className="flex items-center space-x-4 text-[11px]">
-                    <label className="flex items-center space-x-1.5 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="ghFormat"
-                        checked={githubFormat === "append"}
-                        onChange={() => handleGithubFormatChange("append")}
-                        className="text-indigo-500 bg-zinc-900 border-zinc-700 focus:ring-0 cursor-pointer"
-                      />
-                      <span>
-                        Append <code className="text-indigo-300">#ID</code> (e.g.{" "}
-                        <code className="text-zinc-400">Fix bug. Closes #26</code>)
+              {/* Format & Branch Scope options */}
+              {preset !== "custom" && (
+                <div className="p-3 bg-[#18181b] border border-zinc-800 rounded-md space-y-3">
+                  {/* Branch prefixes */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                        Apply to Branch Types
                       </span>
-                    </label>
-                    <label className="flex items-center space-x-1.5 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="ghFormat"
-                        checked={githubFormat === "prefix"}
-                        onChange={() => handleGithubFormatChange("prefix")}
-                        className="text-indigo-500 bg-zinc-900 border-zinc-700 focus:ring-0 cursor-pointer"
-                      />
-                      <span>
-                        Prefix <code className="text-indigo-300">[#ID]</code>
+                      <span className="text-[10px] text-zinc-500">
+                        {selectedPrefixes.length === 0
+                          ? "All branches"
+                          : "Unchecked branches are ignored"}
                       </span>
-                    </label>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                      {STANDARD_PREFIXES.map((prefix) => (
+                        <label
+                          key={prefix}
+                          className="flex items-center space-x-1.5 cursor-pointer select-none text-zinc-300"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedPrefixes.includes(prefix)}
+                            onChange={() => handleTogglePrefix(prefix)}
+                            className="rounded border-zinc-700 bg-zinc-900 text-indigo-500 focus:ring-0 cursor-pointer"
+                          />
+                          <span className="font-mono text-[11px]">{prefix}*</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="border-t border-zinc-800/80 pt-2.5 space-y-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">
+                      {preset === "github" ? "GitHub / GitLab Format" : "Jira Format"}
+                    </span>
+
+                    {preset === "github" ? (
+                      <div className="flex items-center space-x-4 text-[11px]">
+                        <label className="flex items-center space-x-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="ghFormat"
+                            checked={githubFormat === "append"}
+                            onChange={() => handleGithubFormatChange("append")}
+                            className="text-indigo-500 bg-zinc-900 border-zinc-700 focus:ring-0 cursor-pointer"
+                          />
+                          <span>
+                            Append <code className="text-indigo-300">#ID</code> (e.g.{" "}
+                            <code className="text-zinc-400">Fix bug. Closes #26</code>)
+                          </span>
+                        </label>
+                        <label className="flex items-center space-x-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="ghFormat"
+                            checked={githubFormat === "prefix"}
+                            onChange={() => handleGithubFormatChange("prefix")}
+                            className="text-indigo-500 bg-zinc-900 border-zinc-700 focus:ring-0 cursor-pointer"
+                          />
+                          <span>
+                            Prefix <code className="text-indigo-300">[#ID]</code>
+                          </span>
+                        </label>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-4 text-[11px]">
+                        <label className="flex items-center space-x-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="jiraFormat"
+                            checked={jiraFormat === "bracket_prefix"}
+                            onChange={() => handleJiraFormatChange("bracket_prefix")}
+                            className="text-indigo-500 bg-zinc-900 border-zinc-700 focus:ring-0 cursor-pointer"
+                          />
+                          <span>
+                            <code className="text-indigo-300">[PROJ-123]</code> Message
+                          </span>
+                        </label>
+                        <label className="flex items-center space-x-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="jiraFormat"
+                            checked={jiraFormat === "colon_prefix"}
+                            onChange={() => handleJiraFormatChange("colon_prefix")}
+                            className="text-indigo-500 bg-zinc-900 border-zinc-700 focus:ring-0 cursor-pointer"
+                          />
+                          <span>
+                            <code className="text-indigo-300">PROJ-123:</code> Message
+                          </span>
+                        </label>
+                        <label className="flex items-center space-x-1.5 cursor-pointer">
+                          <input
+                            type="radio"
+                            name="jiraFormat"
+                            checked={jiraFormat === "suffix"}
+                            onChange={() => handleJiraFormatChange("suffix")}
+                            className="text-indigo-500 bg-zinc-900 border-zinc-700 focus:ring-0 cursor-pointer"
+                          />
+                          <span>
+                            Message <code className="text-indigo-300">(PROJ-123)</code>
+                          </span>
+                        </label>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
 
-              {preset === "jira" && (
-                <div className="p-3 bg-[#18181b] border border-zinc-800 rounded-md space-y-2">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">
-                    Jira Format
-                  </span>
-                  <div className="flex flex-wrap items-center gap-4 text-[11px]">
-                    <label className="flex items-center space-x-1.5 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="jiraFormat"
-                        checked={jiraFormat === "bracket_prefix"}
-                        onChange={() => handleJiraFormatChange("bracket_prefix")}
-                        className="text-indigo-500 bg-zinc-900 border-zinc-700 focus:ring-0 cursor-pointer"
-                      />
-                      <span>
-                        <code className="text-indigo-300">[PROJ-123]</code> Message
+              {/* Commit Message Preview */}
+              {preset !== "custom" ? (
+                <div className="p-3 bg-[#141416] border border-zinc-800 rounded-md space-y-2">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="font-semibold uppercase tracking-wider text-zinc-400">
+                      Commit Result Preview
+                    </span>
+                    <span className="text-zinc-500 font-mono">
+                      Branch:{" "}
+                      <span className="text-zinc-300">
+                        {preset === "github"
+                          ? "feature/26-add-hooks"
+                          : "feature/PROJ-123-auth"}
                       </span>
-                    </label>
-                    <label className="flex items-center space-x-1.5 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="jiraFormat"
-                        checked={jiraFormat === "colon_prefix"}
-                        onChange={() => handleJiraFormatChange("colon_prefix")}
-                        className="text-indigo-500 bg-zinc-900 border-zinc-700 focus:ring-0 cursor-pointer"
-                      />
-                      <span>
-                        <code className="text-indigo-300">PROJ-123:</code> Message
-                      </span>
-                    </label>
-                    <label className="flex items-center space-x-1.5 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="jiraFormat"
-                        checked={jiraFormat === "suffix"}
-                        onChange={() => handleJiraFormatChange("suffix")}
-                        className="text-indigo-500 bg-zinc-900 border-zinc-700 focus:ring-0 cursor-pointer"
-                      />
-                      <span>
-                        Message <code className="text-indigo-300">(PROJ-123)</code>
-                      </span>
-                    </label>
+                    </span>
                   </div>
+                  <div className="px-2.5 py-2 bg-[#1a1a1f] border border-zinc-800/90 rounded font-mono text-xs text-zinc-200 flex items-center flex-wrap gap-1">
+                    {preset === "github" ? (
+                      githubFormat === "prefix" ? (
+                        <>
+                          <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-1 py-0.2 rounded font-semibold">
+                            [#26]
+                          </span>
+                          <span>{SAMPLE_COMMIT_MESSAGE}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>{SAMPLE_COMMIT_MESSAGE}</span>
+                          <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-1 py-0.2 rounded font-semibold">
+                            #26
+                          </span>
+                        </>
+                      )
+                    ) : jiraFormat === "colon_prefix" ? (
+                      <>
+                        <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-1 py-0.2 rounded font-semibold">
+                          PROJ-123:
+                        </span>
+                        <span>{SAMPLE_COMMIT_MESSAGE}</span>
+                      </>
+                    ) : jiraFormat === "suffix" ? (
+                      <>
+                        <span>{SAMPLE_COMMIT_MESSAGE}</span>
+                        <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-1 py-0.2 rounded font-semibold">
+                          (PROJ-123)
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-1 py-0.2 rounded font-semibold">
+                          [PROJ-123]
+                        </span>
+                        <span>{SAMPLE_COMMIT_MESSAGE}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3 bg-[#141416] border border-zinc-800 rounded-md space-y-2">
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="font-semibold uppercase tracking-wider text-zinc-400">
+                      Commit Result Preview
+                    </span>
+                    <div className="flex items-center space-x-2">
+                      <span className="text-zinc-500 font-mono">
+                        Branch: <span className="text-zinc-300">{customMatchedBranch}</span>
+                      </span>
+                      {testingCustom && (
+                        <RefreshCw size={11} className="animate-spin text-indigo-400" />
+                      )}
+                    </div>
+                  </div>
+                  {customPreviewError && (
+                    <div className="text-[11px] text-red-300 font-mono bg-red-950/30 border border-red-900/50 rounded p-2">
+                      {customPreviewError}
+                    </div>
+                  )}
+                  <div className="px-2.5 py-2 bg-[#1a1a1f] border border-zinc-800/90 rounded font-mono text-xs text-zinc-200 flex items-center flex-wrap gap-1">
+                    {customPreviewResult !== null ? (
+                      renderDiffHighlight(SAMPLE_COMMIT_MESSAGE, customPreviewResult)
+                    ) : (
+                      <span className="text-zinc-400">{SAMPLE_COMMIT_MESSAGE}</span>
+                    )}
+                  </div>
+                  {customPreviewResult === SAMPLE_COMMIT_MESSAGE && !testingCustom && (
+                    <p className="text-[10px] text-amber-400/90">
+                      No changes applied on sample branches.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -475,7 +756,7 @@ export const HooksModal: React.FC<HooksModalProps> = ({
                   )}
                 </div>
                 <textarea
-                  rows={11}
+                  rows={10}
                   value={scriptContent}
                   onChange={(e) => {
                     setScriptContent(e.target.value);

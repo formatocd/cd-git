@@ -555,3 +555,17 @@ export async function installPrepareCommitMsgHook(
 export async function removePrepareCommitMsgHook(path: string): Promise<void> {
   return invoke<void>("remove_prepare_commit_msg_hook", { path });
 }
+
+export async function testPrepareCommitMsgHook(
+  path: string,
+  content: string,
+  sampleMessage: string,
+  sampleBranch?: string,
+): Promise<string> {
+  return invoke<string>("test_prepare_commit_msg_hook", {
+    path,
+    content,
+    sampleMessage,
+    sampleBranch: sampleBranch || null,
+  });
+}
