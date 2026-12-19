@@ -61,6 +61,7 @@ import { DeleteTagModal } from "./components/DeleteTagModal";
 import { OperationModal, OperationModalState } from "./components/OperationModal";
 import { ResetCommitModal } from "./components/ResetCommitModal";
 import { WorkflowModal } from "./components/WorkflowModal";
+import { HooksModal } from "./components/HooksModal";
 import {
   FolderOpen,
   GitBranch,
@@ -84,6 +85,7 @@ import {
   Play,
   Trash2,
   Undo2,
+  Hash,
 } from "./components/Icons";
 import "./App.css";
 
@@ -107,6 +109,7 @@ function App() {
   const [isStashModalOpen, setIsStashModalOpen] = useState(false);
   const [isCreateTagOpen, setIsCreateTagOpen] = useState(false);
   const [isWorkflowOpen, setIsWorkflowOpen] = useState(false);
+  const [isHooksOpen, setIsHooksOpen] = useState(false);
   const [tagTargetHash, setTagTargetHash] = useState<string | null>(null);
   const [selectedTagName, setSelectedTagName] = useState<string | null>(null);
   const [deleteTagTarget, setDeleteTagTarget] = useState<TagInfo | null>(null);
@@ -1352,6 +1355,14 @@ function App() {
             <GitPullRequest size={14} className="text-teal-400" />
             <span>Workflow</span>
           </button>
+          <button
+            onClick={() => setIsHooksOpen(true)}
+            className="flex items-center space-x-1 px-2.5 py-1.5 text-zinc-300 hover:bg-zinc-800 rounded text-xs transition cursor-pointer"
+            title="Configure prepare-commit-msg hook (GitHub/GitLab & Jira)"
+          >
+            <Hash size={14} className="text-indigo-400" />
+            <span>Hooks</span>
+          </button>
         </div>
 
         {summary && (
@@ -2172,6 +2183,14 @@ function App() {
         onInitialized={() => refreshAll(true)}
         onStartWorkflowBranch={handleStartWorkflowBranch}
         onFinishWorkflowBranch={handleFinishWorkflowBranch}
+      />
+
+      {/* HOOKS MODAL */}
+      <HooksModal
+        isOpen={isHooksOpen}
+        onClose={() => setIsHooksOpen(false)}
+        repoPath={repoPath}
+        onSaved={(msg) => showToast(msg, "success")}
       />
 
       {/* CREATE TAG MODAL */}

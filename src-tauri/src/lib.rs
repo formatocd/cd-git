@@ -3,8 +3,8 @@ mod graph;
 mod models;
 
 use models::{
-    AheadBehind, Branch, Commit, CommitWithGraph, FileChange, MergeResult, RemoteInfo, RepoSummary,
-    StashEntry, TagInfo, WorkflowConfig, WorkingTreeStatus,
+    AheadBehind, Branch, Commit, CommitHookStatus, CommitWithGraph, FileChange, MergeResult,
+    RemoteInfo, RepoSummary, StashEntry, TagInfo, WorkflowConfig, WorkingTreeStatus,
 };
 
 #[tauri::command]
@@ -379,6 +379,34 @@ fn workflow_finish(
     )
 }
 
+#[tauri::command]
+fn get_prepare_commit_msg_hook(path: String) -> Result<CommitHookStatus, String> {
+    git::get_prepare_commit_msg_hook(&path)
+}
+
+#[tauri::command]
+fn install_prepare_commit_msg_hook(
+    path: String,
+    content: String,
+) -> Result<CommitHookStatus, String> {
+    git::install_prepare_commit_msg_hook(&path, &content)
+}
+
+#[tauri::command]
+fn remove_prepare_commit_msg_hook(path: String) -> Result<(), String> {
+    git::remove_prepare_commit_msg_hook(&path)
+}
+
+#[tauri::command]
+fn test_prepare_commit_msg_hook(
+    path: String,
+    content: String,
+    sample_message: String,
+    sample_branch: Option<String>,
+) -> Result<String, String> {
+    git::test_prepare_commit_msg_hook(&path, &content, &sample_message, sample_branch.as_deref())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -443,7 +471,11 @@ pub fn run() {
             get_workflow_config,
             init_workflow,
             workflow_start,
-            workflow_finish
+            workflow_finish,
+            get_prepare_commit_msg_hook,
+            install_prepare_commit_msg_hook,
+            remove_prepare_commit_msg_hook,
+            test_prepare_commit_msg_hook
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
