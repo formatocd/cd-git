@@ -8,7 +8,7 @@ use std::os::windows::process::CommandExt;
 
 use crate::models::{
     AheadBehind, Branch, Commit, CommitWithGraph, FileChange, MergeResult, RemoteInfo, RepoSummary,
-    StashEntry, TagInfo, WorkingFile, WorkingTreeStatus,
+    StashEntry, TagInfo, WorkflowConfig, WorkingFile, WorkingTreeStatus,
 };
 
 #[cfg(windows)]
@@ -2109,4 +2109,418 @@ pub fn resolve_conflict(
         }
         other => Err(format!("Invalid conflict resolution strategy: '{}'", other)),
     }
+}
+
+// ---------------------------------------------------------
+// Workflow Operations (GitHub Flow & Git Flow)
+// ---------------------------------------------------------
+
+fn get_git_config_value(repo_path: &str, key: &str) -> Option<String> {
+    let output = create_git_command(repo_path)
+        .args(["config", "--local", "--get", key])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let val = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if val.is_empty() {
+        None
+    } else {
+        Some(val)
+    }
+}
+
+fn set_git_config_value(repo_path: &str, key: &str, value: &str) -> Result<(), String> {
+    let output = create_git_command(repo_path)
+        .args(["config", "--local", key, value])
+        .output()
+        .map_err(|e| format!("Failed to set git config '{}': {}", key, e))?;
+    if !output.status.success() {
+        let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if !err.is_empty() {
+            err
+        } else {
+            format!("Failed to set git config '{}'", key)
+        });
+    }
+    Ok(())
+}
+
+fn local_branch_exists(repo_path: &str, branch: &str) -> bool {
+    create_git_command(repo_path)
+        .args(["show-ref", "--verify", "--quiet", &format!("refs/heads/{}", branch.trim())])
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+pub fn get_workflow_config(repo_path: &str) -> Result<WorkflowConfig, String> {
+    if !is_git_repo(repo_path) {
+        return Err(format!("'{}' is not a Git repository", repo_path));
+    }
+
+    let explicit_mode = get_git_config_value(repo_path, "easygit.workflow.mode");
+    let cfg_master = get_git_config_value(repo_path, "gitflow.branch.master");
+    let cfg_develop = get_git_config_value(repo_path, "gitflow.branch.develop");
+
+    let initialized = explicit_mode.is_some() || (cfg_master.is_some() && cfg_develop.is_some());
+
+    let mode = if let Some(m) = explicit_mode {
+        m
+    } else if cfg_develop.is_some() {
+        "gitflow".to_string()
+    } else {
+        "githubflow".to_string()
+    };
+
+    let default_main = if local_branch_exists(repo_path, "main") {
+        "main".to_string()
+    } else if local_branch_exists(repo_path, "master") {
+        "master".to_string()
+    } else {
+        "main".to_string()
+    };
+
+    let main_branch = cfg_master.unwrap_or(default_main);
+    let develop_branch = cfg_develop.unwrap_or_else(|| "develop".to_string());
+    let feature_prefix = get_git_config_value(repo_path, "gitflow.prefix.feature")
+        .unwrap_or_else(|| "feature/".to_string());
+    let release_prefix = get_git_config_value(repo_path, "gitflow.prefix.release")
+        .unwrap_or_else(|| {
+            if mode == "githubflow" {
+                "fix/".to_string()
+            } else {
+                "release/".to_string()
+            }
+        });
+    let hotfix_prefix = get_git_config_value(repo_path, "gitflow.prefix.hotfix")
+        .unwrap_or_else(|| "hotfix/".to_string());
+    let version_tag_prefix =
+        get_git_config_value(repo_path, "gitflow.prefix.versiontag").unwrap_or_default();
+
+    Ok(WorkflowConfig {
+        initialized,
+        mode,
+        main_branch,
+        develop_branch,
+        feature_prefix,
+        release_prefix,
+        hotfix_prefix,
+        version_tag_prefix,
+    })
+}
+
+pub fn init_workflow(repo_path: &str, config: WorkflowConfig) -> Result<WorkflowConfig, String> {
+    if !is_git_repo(repo_path) {
+        return Err(format!("'{}' is not a Git repository", repo_path));
+    }
+
+    let mode = if config.mode.trim() == "gitflow" {
+        "gitflow"
+    } else {
+        "githubflow"
+    };
+    let main_branch = config.main_branch.trim();
+    let develop_branch = config.develop_branch.trim();
+
+    if main_branch.is_empty() {
+        return Err("Main branch name cannot be empty.".to_string());
+    }
+    if mode == "gitflow" && develop_branch.is_empty() {
+        return Err("Develop branch name cannot be empty in Git Flow mode.".to_string());
+    }
+
+    set_git_config_value(repo_path, "easygit.workflow.mode", mode)?;
+    set_git_config_value(repo_path, "gitflow.branch.master", main_branch)?;
+    if mode == "gitflow" {
+        set_git_config_value(repo_path, "gitflow.branch.develop", develop_branch)?;
+    }
+    set_git_config_value(
+        repo_path,
+        "gitflow.prefix.feature",
+        config.feature_prefix.trim(),
+    )?;
+    set_git_config_value(
+        repo_path,
+        "gitflow.prefix.release",
+        config.release_prefix.trim(),
+    )?;
+    set_git_config_value(
+        repo_path,
+        "gitflow.prefix.hotfix",
+        config.hotfix_prefix.trim(),
+    )?;
+    set_git_config_value(
+        repo_path,
+        "gitflow.prefix.versiontag",
+        config.version_tag_prefix.trim(),
+    )?;
+
+    // Ensure main branch exists if HEAD exists
+    if !local_branch_exists(repo_path, main_branch) && get_head_hash(repo_path).is_ok() {
+        let out = create_git_command(repo_path)
+            .args(["branch", main_branch])
+            .output()
+            .map_err(|e| format!("Failed to create '{}' branch: {}", main_branch, e))?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        }
+    }
+
+    // Ensure develop branch exists in Git Flow mode
+    if mode == "gitflow"
+        && !local_branch_exists(repo_path, develop_branch)
+        && local_branch_exists(repo_path, main_branch)
+    {
+        let out = create_git_command(repo_path)
+            .args(["branch", develop_branch, main_branch])
+            .output()
+            .map_err(|e| format!("Failed to create '{}' branch: {}", develop_branch, e))?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        }
+    }
+
+    get_workflow_config(repo_path)
+}
+
+pub fn workflow_start(repo_path: &str, kind: &str, name: &str) -> Result<String, String> {
+    if !is_git_repo(repo_path) {
+        return Err(format!("'{}' is not a Git repository", repo_path));
+    }
+
+    let cfg = get_workflow_config(repo_path)?;
+    let trimmed_name = name.trim();
+    if trimmed_name.is_empty() {
+        return Err("Branch name cannot be empty.".to_string());
+    }
+
+    let (prefix, base_branch) = match kind.trim() {
+        "feature" => (
+            cfg.feature_prefix.as_str(),
+            if cfg.mode == "gitflow" {
+                cfg.develop_branch.as_str()
+            } else {
+                cfg.main_branch.as_str()
+            },
+        ),
+        "release" => (
+            cfg.release_prefix.as_str(),
+            if cfg.mode == "gitflow" {
+                cfg.develop_branch.as_str()
+            } else {
+                cfg.main_branch.as_str()
+            },
+        ),
+        "hotfix" => (cfg.hotfix_prefix.as_str(), cfg.main_branch.as_str()),
+        other => return Err(format!("Unknown workflow branch kind: '{}'", other)),
+    };
+
+    let full_branch = if !prefix.is_empty() && trimmed_name.starts_with(prefix) {
+        trimmed_name.to_string()
+    } else {
+        format!("{}{}", prefix, trimmed_name)
+    };
+
+    let output = create_git_command(repo_path)
+        .args(["checkout", "-b", &full_branch, base_branch])
+        .output()
+        .map_err(|e| format!("Failed to start {} branch: {}", kind, e))?;
+
+    if !output.status.success() {
+        let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if !err.is_empty() {
+            err
+        } else {
+            format!("Failed to create branch '{}'", full_branch)
+        });
+    }
+
+    Ok(format!(
+        "Created and switched to '{}' from '{}'",
+        full_branch, base_branch
+    ))
+}
+
+fn merge_into_branch(
+    repo_path: &str,
+    target_branch: &str,
+    source_branch: &str,
+    squash: bool,
+) -> Result<Result<String, MergeResult>, String> {
+    checkout_branch(repo_path, target_branch)?;
+
+    if squash {
+        let sq = create_git_command(repo_path)
+            .args(["merge", "--squash", source_branch])
+            .output()
+            .map_err(|e| format!("Failed to squash merge '{}': {}", source_branch, e))?;
+
+        let stdout = String::from_utf8_lossy(&sq.stdout).trim().to_string();
+        let stderr = String::from_utf8_lossy(&sq.stderr).trim().to_string();
+        let combined = format!("{}\n{}", stdout, stderr).trim().to_string();
+
+        if !sq.status.success() {
+            let conflicts = collect_unmerged_conflicts(repo_path);
+            if !conflicts.is_empty() {
+                return Ok(Err(MergeResult {
+                    status: "conflict".to_string(),
+                    message: combined,
+                    conflicts,
+                }));
+            }
+            return Err(if !stderr.is_empty() { stderr } else { stdout });
+        }
+
+        let commit_msg = format!("Merge branch '{}' into {} (squash)", source_branch, target_branch);
+        let commit_out = create_git_command(repo_path)
+            .args(["commit", "-m", &commit_msg])
+            .output()
+            .map_err(|e| format!("Failed to commit squashed merge: {}", e))?;
+
+        if !commit_out.status.success() {
+            let c_err = String::from_utf8_lossy(&commit_out.stderr).trim().to_string();
+            let c_out = String::from_utf8_lossy(&commit_out.stdout).trim().to_string();
+            if c_out.contains("nothing to commit") || c_err.contains("nothing to commit") {
+                return Ok(Ok("Already up to date.".to_string()));
+            }
+            return Err(if !c_err.is_empty() { c_err } else { c_out });
+        }
+
+        return Ok(Ok(String::from_utf8_lossy(&commit_out.stdout).trim().to_string()));
+    }
+
+    let merge_msg = format!("Merge branch '{}' into {}", source_branch, target_branch);
+    let output = create_git_command(repo_path)
+        .args(["merge", "--no-ff", source_branch, "-m", &merge_msg])
+        .output()
+        .map_err(|e| format!("Failed to merge '{}' into '{}': {}", source_branch, target_branch, e))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    let combined = format!("{}\n{}", stdout, stderr).trim().to_string();
+
+    if !output.status.success() {
+        let conflicts = collect_unmerged_conflicts(repo_path);
+        let merging = Path::new(repo_path).join(".git/MERGE_HEAD").exists();
+        if !conflicts.is_empty() || merging {
+            return Ok(Err(MergeResult {
+                status: "conflict".to_string(),
+                message: combined,
+                conflicts,
+            }));
+        }
+        return Err(if !stderr.is_empty() { stderr } else { stdout });
+    }
+
+    Ok(Ok(combined))
+}
+
+pub fn workflow_finish(
+    repo_path: &str,
+    kind: &str,
+    branch_name: &str,
+    delete_branch: bool,
+    squash: bool,
+    create_tag_opt: bool,
+    tag_name: Option<&str>,
+    tag_message: Option<&str>,
+) -> Result<MergeResult, String> {
+    if !is_git_repo(repo_path) {
+        return Err(format!("'{}' is not a Git repository", repo_path));
+    }
+
+    let status_out = create_git_command(repo_path)
+        .args(["status", "--porcelain"])
+        .output()
+        .map_err(|e| format!("Failed to check working tree status: {}", e))?;
+    if !String::from_utf8_lossy(&status_out.stdout).trim().is_empty() {
+        return Err("Working tree has uncommitted changes. Please commit or stash them before finishing a workflow branch.".to_string());
+    }
+
+    let cfg = get_workflow_config(repo_path)?;
+    let branch = branch_name.trim();
+    let mut messages: Vec<String> = Vec::new();
+
+    if cfg.mode == "gitflow" && (kind == "release" || kind == "hotfix") {
+        // 1. Merge into main
+        match merge_into_branch(repo_path, &cfg.main_branch, branch, false)? {
+            Ok(msg) => {
+                if !msg.is_empty() {
+                    messages.push(format!("[{}] {}", cfg.main_branch, msg));
+                }
+            }
+            Err(conflict_res) => return Ok(conflict_res),
+        }
+
+        // 2. Optional tag on main
+        if create_tag_opt {
+            let resolved_tag = tag_name
+                .map(|t| t.trim().to_string())
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| {
+                    let prefix = if kind == "release" {
+                        &cfg.release_prefix
+                    } else {
+                        &cfg.hotfix_prefix
+                    };
+                    let stripped = branch.strip_prefix(prefix).unwrap_or(branch);
+                    format!("{}{}", cfg.version_tag_prefix, stripped)
+                });
+            let tag_out = create_tag(repo_path, &resolved_tag, None, tag_message)?;
+            messages.push(tag_out);
+        }
+
+        // 3. Merge back into develop
+        match merge_into_branch(repo_path, &cfg.develop_branch, branch, false)? {
+            Ok(msg) => {
+                if !msg.is_empty() {
+                    messages.push(format!("[{}] {}", cfg.develop_branch, msg));
+                }
+            }
+            Err(conflict_res) => return Ok(conflict_res),
+        }
+    } else {
+        let target = if cfg.mode == "gitflow" {
+            cfg.develop_branch.clone()
+        } else {
+            cfg.main_branch.clone()
+        };
+
+        match merge_into_branch(repo_path, &target, branch, squash)? {
+            Ok(msg) => {
+                if !msg.is_empty() {
+                    messages.push(format!("[{}] {}", target, msg));
+                }
+            }
+            Err(conflict_res) => return Ok(conflict_res),
+        }
+
+        if create_tag_opt {
+            let resolved_tag = tag_name
+                .map(|t| t.trim().to_string())
+                .filter(|t| !t.is_empty())
+                .unwrap_or_else(|| format!("{}{}", cfg.version_tag_prefix, branch));
+            let tag_out = create_tag(repo_path, &resolved_tag, None, tag_message)?;
+            messages.push(tag_out);
+        }
+    }
+
+    if delete_branch {
+        let del_flag = if squash { "-D" } else { "-d" };
+        let del_out = create_git_command(repo_path)
+            .args(["branch", del_flag, branch])
+            .output()
+            .map_err(|e| format!("Failed to delete branch '{}': {}", branch, e))?;
+        if del_out.status.success() {
+            messages.push(format!("Deleted branch '{}'", branch));
+        }
+    }
+
+    Ok(MergeResult {
+        status: "success".to_string(),
+        message: messages.join("\n"),
+        conflicts: vec![],
+    })
 }

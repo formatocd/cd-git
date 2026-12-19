@@ -28,6 +28,8 @@ import {
   cherryPickCommit,
   revertCommit,
   resetToCommit,
+  workflowStart,
+  workflowFinish,
   MergeResult,
   RepoSummary,
   CommitWithGraph,
@@ -58,6 +60,7 @@ import { TagList } from "./components/TagList";
 import { DeleteTagModal } from "./components/DeleteTagModal";
 import { OperationModal, OperationModalState } from "./components/OperationModal";
 import { ResetCommitModal } from "./components/ResetCommitModal";
+import { WorkflowModal } from "./components/WorkflowModal";
 import {
   FolderOpen,
   GitBranch,
@@ -103,6 +106,7 @@ function App() {
   const [isMergeOpen, setIsMergeOpen] = useState(false);
   const [isStashModalOpen, setIsStashModalOpen] = useState(false);
   const [isCreateTagOpen, setIsCreateTagOpen] = useState(false);
+  const [isWorkflowOpen, setIsWorkflowOpen] = useState(false);
   const [tagTargetHash, setTagTargetHash] = useState<string | null>(null);
   const [selectedTagName, setSelectedTagName] = useState<string | null>(null);
   const [deleteTagTarget, setDeleteTagTarget] = useState<TagInfo | null>(null);
@@ -671,6 +675,60 @@ function App() {
       getOutput: (out) => out,
       action: () => resetToCommit(repoPath, commit.hash, mode),
     });
+  };
+
+  const handleStartWorkflowBranch = async (
+    kind: "feature" | "release" | "hotfix",
+    name: string,
+  ) => {
+    if (!repoPath) return;
+    await runOperation({
+      title: "Workflow Start",
+      runningMessage: `Starting ${kind} branch '${name}'...`,
+      errorTitle: "Workflow Start Error",
+      showResultModal: false,
+      getSuccessMessage: (msg) => msg,
+      action: () => workflowStart(repoPath, kind, name),
+    });
+  };
+
+  const handleFinishWorkflowBranch = async (params: {
+    kind: "feature" | "release" | "hotfix";
+    branchName: string;
+    deleteBranch: boolean;
+    squash: boolean;
+    createTag: boolean;
+    tagName?: string;
+    tagMessage?: string;
+  }) => {
+    if (!repoPath) return;
+    const res = await runOperation({
+      title: "Workflow Finish",
+      runningMessage: `Finishing '${params.branchName}'...`,
+      errorTitle: "Workflow Finish Error",
+      showResultModal: true,
+      successTitle: "Workflow Finish Completed",
+      getSuccessMessage: (r) =>
+        r.status === "conflict"
+          ? `Merge conflict in ${r.conflicts.length} file(s). Please resolve conflicts in File Status.`
+          : `Finished '${params.branchName}' successfully.`,
+      getOutput: (r) => (r.status === "conflict" ? r.conflicts.join("\n") : r.message),
+      action: () =>
+        workflowFinish(
+          repoPath,
+          params.kind,
+          params.branchName,
+          params.deleteBranch,
+          params.squash,
+          params.createTag,
+          params.tagName,
+          params.tagMessage,
+        ),
+    });
+
+    if (res?.status === "conflict") {
+      setActiveView("working_copy");
+    }
   };
 
   const handleSelectTag = (tag: TagInfo) => {
@@ -1285,6 +1343,14 @@ function App() {
           >
             <Tag size={14} className="text-amber-400" />
             <span>Tag</span>
+          </button>
+          <button
+            onClick={() => setIsWorkflowOpen(true)}
+            className="flex items-center space-x-1 px-2.5 py-1.5 text-zinc-300 hover:bg-zinc-800 rounded text-xs transition cursor-pointer"
+            title="GitHub Flow / Git Flow Workflow"
+          >
+            <GitPullRequest size={14} className="text-teal-400" />
+            <span>Workflow</span>
           </button>
         </div>
 
@@ -2095,6 +2161,17 @@ function App() {
         currentBranch={summary?.current_branch || null}
         commit={resetTargetCommit}
         onConfirm={handleConfirmResetCommit}
+      />
+
+      {/* WORKFLOW MODAL */}
+      <WorkflowModal
+        isOpen={isWorkflowOpen}
+        onClose={() => setIsWorkflowOpen(false)}
+        repoPath={repoPath}
+        currentBranch={summary?.current_branch || null}
+        onInitialized={() => refreshAll(true)}
+        onStartWorkflowBranch={handleStartWorkflowBranch}
+        onFinishWorkflowBranch={handleFinishWorkflowBranch}
       />
 
       {/* CREATE TAG MODAL */}

@@ -4,7 +4,7 @@ mod models;
 
 use models::{
     AheadBehind, Branch, Commit, CommitWithGraph, FileChange, MergeResult, RemoteInfo, RepoSummary,
-    StashEntry, TagInfo, WorkingTreeStatus,
+    StashEntry, TagInfo, WorkflowConfig, WorkingTreeStatus,
 };
 
 #[tauri::command]
@@ -341,6 +341,44 @@ fn resolve_conflict(path: String, file_path: String, strategy: String) -> Result
     git::resolve_conflict(&path, &file_path, &strategy)
 }
 
+#[tauri::command]
+fn get_workflow_config(path: String) -> Result<WorkflowConfig, String> {
+    git::get_workflow_config(&path)
+}
+
+#[tauri::command]
+fn init_workflow(path: String, config: WorkflowConfig) -> Result<WorkflowConfig, String> {
+    git::init_workflow(&path, config)
+}
+
+#[tauri::command]
+fn workflow_start(path: String, kind: String, name: String) -> Result<String, String> {
+    git::workflow_start(&path, &kind, &name)
+}
+
+#[tauri::command]
+fn workflow_finish(
+    path: String,
+    kind: String,
+    branch_name: String,
+    delete_branch: bool,
+    squash: bool,
+    create_tag: bool,
+    tag_name: Option<String>,
+    tag_message: Option<String>,
+) -> Result<MergeResult, String> {
+    git::workflow_finish(
+        &path,
+        &kind,
+        &branch_name,
+        delete_branch,
+        squash,
+        create_tag,
+        tag_name.as_deref(),
+        tag_message.as_deref(),
+    )
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -401,7 +439,11 @@ pub fn run() {
             revert_commit,
             reset_to_commit,
             apply_hunk_patch,
-            resolve_conflict
+            resolve_conflict,
+            get_workflow_config,
+            init_workflow,
+            workflow_start,
+            workflow_finish
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

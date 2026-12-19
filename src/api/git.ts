@@ -103,6 +103,17 @@ export interface TagInfo {
   timestamp: number;
 }
 
+export interface WorkflowConfig {
+  initialized: boolean;
+  mode: "githubflow" | "gitflow" | string;
+  main_branch: string;
+  develop_branch: string;
+  feature_prefix: string;
+  release_prefix: string;
+  hotfix_prefix: string;
+  version_tag_prefix: string;
+}
+
 export async function isGitRepo(path: string): Promise<boolean> {
   return invoke<boolean>("is_git_repo", { path });
 }
@@ -479,4 +490,45 @@ export async function resolveConflict(
   strategy: "ours" | "theirs" | "mark_resolved",
 ): Promise<string> {
   return invoke<string>("resolve_conflict", { path, filePath, strategy });
+}
+
+export async function getWorkflowConfig(path: string): Promise<WorkflowConfig> {
+  return invoke<WorkflowConfig>("get_workflow_config", { path });
+}
+
+export async function initWorkflow(
+  path: string,
+  config: WorkflowConfig,
+): Promise<WorkflowConfig> {
+  return invoke<WorkflowConfig>("init_workflow", { path, config });
+}
+
+export async function workflowStart(
+  path: string,
+  kind: "feature" | "release" | "hotfix",
+  name: string,
+): Promise<string> {
+  return invoke<string>("workflow_start", { path, kind, name });
+}
+
+export async function workflowFinish(
+  path: string,
+  kind: "feature" | "release" | "hotfix",
+  branchName: string,
+  deleteBranch: boolean,
+  squash: boolean,
+  createTag: boolean,
+  tagName?: string,
+  tagMessage?: string,
+): Promise<MergeResult> {
+  return invoke<MergeResult>("workflow_finish", {
+    path,
+    kind,
+    branchName,
+    deleteBranch,
+    squash,
+    createTag,
+    tagName: tagName || null,
+    tagMessage: tagMessage || null,
+  });
 }
