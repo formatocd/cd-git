@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
   WorkingTreeStatus,
   WorkingFile,
@@ -10,7 +10,6 @@ import {
   unstageFiles,
   stageAll,
   unstageAll,
-  discardFileChanges,
   discardFiles,
   commitChanges,
   getMergeMessage,
@@ -25,6 +24,95 @@ import {
   AlertTriangle,
 } from "./Icons";
 import { ask } from "@tauri-apps/plugin-dialog";
+
+interface CommitBoxProps {
+  repoPath: string;
+  stagedCount: number;
+  suggestedMergeMessage: string | null;
+  isCommitting: boolean;
+  onCommit: (message: string, isAmend: boolean) => Promise<boolean>;
+}
+
+const CommitBox: React.FC<CommitBoxProps> = React.memo(
+  ({ repoPath, stagedCount, suggestedMergeMessage, isCommitting, onCommit }) => {
+    const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+    const [isAmend, setIsAmend] = useState(false);
+
+    useEffect(() => {
+      if (textareaRef.current) {
+        textareaRef.current.value = "";
+      }
+      setIsAmend(false);
+    }, [repoPath]);
+
+    useEffect(() => {
+      if (suggestedMergeMessage && textareaRef.current && !textareaRef.current.value.trim()) {
+        textareaRef.current.value = suggestedMergeMessage;
+      }
+    }, [suggestedMergeMessage]);
+
+    const handleSubmit = async () => {
+      const msg = textareaRef.current?.value ?? "";
+      const ok = await onCommit(msg, isAmend);
+      if (ok) {
+        if (textareaRef.current) {
+          textareaRef.current.value = "";
+        }
+        setIsAmend(false);
+      }
+    };
+
+    return (
+      <div
+        style={{ contain: "layout paint", transform: "translateZ(0)" }}
+        className="p-3 bg-[#1d1d21] flex flex-col space-y-2 shrink-0 border-t border-zinc-800"
+      >
+        <textarea
+          ref={textareaRef}
+          defaultValue=""
+          spellCheck={false}
+          autoCorrect="off"
+          autoCapitalize="off"
+          placeholder="Commit message (title and optional description)..."
+          rows={3}
+          style={{ transform: "translateZ(0)" }}
+          className="w-full bg-[#141416] border border-zinc-800 rounded p-2 text-xs text-zinc-100 placeholder-zinc-500 resize-none outline-none focus:border-sky-500"
+        />
+
+        <div className="flex items-center justify-between">
+          <label className="flex items-center space-x-1.5 text-[11px] text-zinc-400 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={isAmend}
+              onChange={(e) => setIsAmend(e.target.checked)}
+              className="rounded bg-zinc-800 border-zinc-700 text-sky-500 focus:ring-0"
+            />
+            <span>Amend last commit</span>
+          </label>
+
+          <button
+            onClick={handleSubmit}
+            disabled={isCommitting || (stagedCount === 0 && !isAmend)}
+            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded text-xs font-semibold transition cursor-pointer ${
+              stagedCount > 0 || isAmend
+                ? "bg-sky-600 hover:bg-sky-500 text-white shadow-sm"
+                : "bg-zinc-800 text-zinc-500 cursor-not-allowed"
+            }`}
+          >
+            <GitCommit size={14} />
+            <span>
+              {isCommitting
+                ? "Committing..."
+                : isAmend
+                ? "Amend Commit"
+                : `Commit (${stagedCount})`}
+            </span>
+          </button>
+        </div>
+      </div>
+    );
+  },
+);
 
 interface WorkingCopyViewProps {
   repoPath: string;
@@ -44,8 +132,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
   const [diffText, setDiffText] = useState<string | null>(null);
   const [loadingDiff, setLoadingDiff] = useState(false);
 
-  const [commitMessage, setCommitMessage] = useState("");
-  const [isAmend, setIsAmend] = useState(false);
+  const [suggestedMergeMessage, setSuggestedMergeMessage] = useState<string | null>(null);
   const [isCommitting, setIsCommitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -56,12 +143,14 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
   const [filesColWidth, setFilesColWidth] = useState(380);
 
   // Load status
-  async function refreshStatus(preferredFile?: WorkingFile) {
+  async function refreshStatus(preferredFile?: WorkingFile, notifyParent = false) {
     try {
       setErrorMsg(null);
       const res = await getWorkingTreeStatus(repoPath);
       setStatus(res);
-      onStatusChange?.();
+      if (notifyParent) {
+        onStatusChange?.();
+      }
 
       // Select file: preferred > previous > first available
       const allFiles = [...res.staged, ...res.unstaged];
@@ -95,22 +184,15 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
     if (repoPath) {
       getMergeMessage(repoPath)
         .then((msg) => {
-          if (msg) {
-            setCommitMessage((prev) => (prev.trim() ? prev : msg));
-          }
+          setSuggestedMergeMessage(msg || null);
         })
-        .catch(() => {});
+        .catch(() => {
+          setSuggestedMergeMessage(null);
+        });
+    } else {
+      setSuggestedMergeMessage(null);
     }
   }, [repoPath, refreshKey]);
-
-  // Auto-refresh when window regains focus
-  useEffect(() => {
-    const onFocus = () => {
-      refreshStatus();
-    };
-    window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [repoPath]);
 
   // Load diff when selected file changes
   useEffect(() => {
@@ -147,7 +229,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
   async function handleStageBatch(paths: string[]) {
     try {
       await stageFiles(repoPath, paths);
-      await refreshStatus();
+      await refreshStatus(undefined, true);
     } catch (err: unknown) {
       setErrorMsg(String(err));
     }
@@ -156,7 +238,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
   async function handleUnstageBatch(paths: string[]) {
     try {
       await unstageFiles(repoPath, paths);
-      await refreshStatus();
+      await refreshStatus(undefined, true);
     } catch (err: unknown) {
       setErrorMsg(String(err));
     }
@@ -167,7 +249,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
     e.stopPropagation();
     try {
       await stageFile(repoPath, file.path);
-      await refreshStatus({ ...file, is_staged: true });
+      await refreshStatus({ ...file, is_staged: true }, true);
     } catch (err: unknown) {
       setErrorMsg(String(err));
     }
@@ -177,7 +259,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
     e.stopPropagation();
     try {
       await unstageFile(repoPath, file.path);
-      await refreshStatus({ ...file, is_staged: false });
+      await refreshStatus({ ...file, is_staged: false }, true);
     } catch (err: unknown) {
       setErrorMsg(String(err));
     }
@@ -186,7 +268,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
   async function handleStageAll() {
     try {
       await stageAll(repoPath);
-      await refreshStatus();
+      await refreshStatus(undefined, true);
     } catch (err: unknown) {
       setErrorMsg(String(err));
     }
@@ -195,7 +277,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
   async function handleUnstageAll() {
     try {
       await unstageAll(repoPath);
-      await refreshStatus();
+      await refreshStatus(undefined, true);
     } catch (err: unknown) {
       setErrorMsg(String(err));
     }
@@ -249,7 +331,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
     try {
       await applyHunkPatch(repoPath, hunkPatch, true, false);
       setDiffRefreshKey((k) => k + 1);
-      await refreshStatus(selectedFile);
+      await refreshStatus(selectedFile, true);
     } catch (err: unknown) {
       setErrorMsg(typeof err === "string" ? err : String(err));
     } finally {
@@ -264,7 +346,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
     try {
       await applyHunkPatch(repoPath, hunkPatch, true, true);
       setDiffRefreshKey((k) => k + 1);
-      await refreshStatus(selectedFile);
+      await refreshStatus(selectedFile, true);
     } catch (err: unknown) {
       setErrorMsg(typeof err === "string" ? err : String(err));
     } finally {
@@ -290,7 +372,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
     try {
       await applyHunkPatch(repoPath, hunkPatch, false, true);
       setDiffRefreshKey((k) => k + 1);
-      await refreshStatus(selectedFile);
+      await refreshStatus(selectedFile, true);
     } catch (err: unknown) {
       setErrorMsg(typeof err === "string" ? err : String(err));
     } finally {
@@ -319,7 +401,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
     try {
       await resolveConflict(repoPath, selectedFile.path, strategy);
       setDiffRefreshKey((k) => k + 1);
-      await refreshStatus({ ...selectedFile, is_staged: true });
+      await refreshStatus({ ...selectedFile, is_staged: true }, true);
     } catch (err: unknown) {
       setErrorMsg(typeof err === "string" ? err : String(err));
     } finally {
@@ -327,35 +409,38 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
     }
   }
 
-  async function handleCommit() {
-    if (!commitMessage.trim()) {
-      setErrorMsg("Commit message cannot be empty.");
-      return;
-    }
+  const handleCommit = useCallback(
+    async (message: string, amend: boolean): Promise<boolean> => {
+      if (!message.trim()) {
+        setErrorMsg("Commit message cannot be empty.");
+        return false;
+      }
 
-    if (status.staged.length === 0 && !isAmend) {
-      setErrorMsg("No staged files for commit.");
-      return;
-    }
+      if (status.staged.length === 0 && !amend) {
+        setErrorMsg("No staged files for commit.");
+        return false;
+      }
 
-    setIsCommitting(true);
-    setErrorMsg(null);
-    setSuccessMsg(null);
+      setIsCommitting(true);
+      setErrorMsg(null);
+      setSuccessMsg(null);
 
-    try {
-      await commitChanges(repoPath, commitMessage, isAmend);
-      setCommitMessage("");
-      setIsAmend(false);
-      setSuccessMsg("Commit created successfully!");
-      await refreshStatus();
-      onCommitSuccess();
-      setTimeout(() => setSuccessMsg(null), 3500);
-    } catch (err: unknown) {
-      setErrorMsg(String(err));
-    } finally {
-      setIsCommitting(false);
-    }
-  }
+      try {
+        await commitChanges(repoPath, message, amend);
+        setSuccessMsg("Commit created successfully!");
+        await refreshStatus();
+        onCommitSuccess();
+        setTimeout(() => setSuccessMsg(null), 3500);
+        return true;
+      } catch (err: unknown) {
+        setErrorMsg(String(err));
+        return false;
+      } finally {
+        setIsCommitting(false);
+      }
+    },
+    [repoPath, status.staged.length, onCommitSuccess],
+  );
 
   const handleHorizontalResize = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -431,46 +516,13 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
         />
 
         {/* 3. COMMIT MESSAGE & SUBMIT BOX */}
-        <div className="p-3 bg-[#1d1d21] flex flex-col space-y-2 shrink-0 border-t border-zinc-800">
-          <textarea
-            value={commitMessage}
-            onChange={(e) => setCommitMessage(e.target.value)}
-            placeholder="Commit message (title and optional description)..."
-            rows={3}
-            className="w-full bg-[#141416] border border-zinc-800 rounded p-2 text-xs text-zinc-100 placeholder-zinc-500 resize-none outline-none focus:border-sky-500 transition"
-          />
-
-          <div className="flex items-center justify-between">
-            <label className="flex items-center space-x-1.5 text-[11px] text-zinc-400 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={isAmend}
-                onChange={(e) => setIsAmend(e.target.checked)}
-                className="rounded bg-zinc-800 border-zinc-700 text-sky-500 focus:ring-0"
-              />
-              <span>Amend last commit</span>
-            </label>
-
-            <button
-              onClick={handleCommit}
-              disabled={isCommitting || (status.staged.length === 0 && !isAmend)}
-              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded text-xs font-semibold transition cursor-pointer ${
-                status.staged.length > 0 || isAmend
-                  ? "bg-sky-600 hover:bg-sky-500 text-white shadow-sm"
-                  : "bg-zinc-800 text-zinc-500 cursor-not-allowed"
-              }`}
-            >
-              <GitCommit size={14} />
-              <span>
-                {isCommitting
-                  ? "Committing..."
-                  : isAmend
-                  ? "Amend Commit"
-                  : `Commit (${status.staged.length})`}
-              </span>
-            </button>
-          </div>
-        </div>
+        <CommitBox
+          repoPath={repoPath}
+          stagedCount={status.staged.length}
+          suggestedMergeMessage={suggestedMergeMessage}
+          isCommitting={isCommitting}
+          onCommit={handleCommit}
+        />
       </div>
 
       {/* RESIZER HANDLE */}

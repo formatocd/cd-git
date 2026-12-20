@@ -166,7 +166,7 @@ function parseDiff(rawDiff: string): ParsedLine[] {
   return result;
 }
 
-export const DiffViewer: React.FC<DiffViewerProps> = ({
+export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({
   diffText,
   loading,
   filePath,
@@ -211,7 +211,10 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
         <span className="text-[10px] text-zinc-500">{parsedLines.length} lines</span>
       </div>
 
-      <div className="flex-1 overflow-auto select-text font-mono">
+      <div
+        style={{ contain: "strict" }}
+        className="flex-1 overflow-auto select-text font-mono"
+      >
         {parsedLines.map((line, idx) => {
           if (line.type === "chunk") {
             return (
@@ -333,4 +336,4 @@ export const DiffViewer: React.FC<DiffViewerProps> = ({
       </div>
     </div>
   );
-};
+});

@@ -693,7 +693,7 @@ function App() {
     return () => window.removeEventListener("focus", onWindowFocus);
   }, [openTabs, recentRepos, validateKnownRepos]);
 
-  const refreshAll = useCallback(async (force = false) => {
+  const refreshAll = useCallback(async (force = false, bumpRefreshKey = true) => {
     const targetPath = repoPath;
     if (!targetPath) return;
     if (inFlightRefreshRef.current) {
@@ -727,7 +727,9 @@ function App() {
         setAheadBehind(ab);
         setStashes(repoStashes);
         setTags(repoTags);
-        setRefreshKey((k) => k + 1);
+        if (bumpRefreshKey) {
+          setRefreshKey((k) => k + 1);
+        }
 
         setSelectedStash((prev) => {
           if (!prev) return null;
@@ -2003,7 +2005,7 @@ function App() {
             repoPath={repoPath}
             refreshKey={refreshKey}
             onCommitSuccess={handleCommitSuccess}
-            onStatusChange={refreshAll}
+            onStatusChange={() => refreshAll(false, false)}
           />
         ) : activeView === "stash" && selectedStash ? (
           /* STASH PREVIEW VIEW */
