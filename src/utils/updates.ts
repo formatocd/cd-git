@@ -64,7 +64,7 @@ export async function getCurrentAppVersion(): Promise<string> {
   } catch {
     // Fallback when running outside Tauri
   }
-  return normalizeVersion(packageJson.version || "0.1.0");
+  return normalizeVersion(packageJson.version || "1.0.0");
 }
 
 export async function checkForUpdates(): Promise<UpdateInfo> {

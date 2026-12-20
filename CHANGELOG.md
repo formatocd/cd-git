@@ -20,5 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Repository Menu Utilities:** Open repository folder in File Explorer (**Sources**), open GitHub/GitLab/Bitbucket web URL (**Remote**), open terminal in repository path (**Terminal**, prioritizing Git Bash on Windows), and **Repository Settings** (remotes with URL validation, custom tab title, local `user.name`/`user.email`).
 - **Themes & App Info:** **Light**, **Dark**, and **System** theme modes, **About CD Git** modal, automatic Git installation check on startup and window focus, and GitHub Releases update checker.
 
+### Security
+- Eliminated `cmd.exe` shell invocation when opening remote URLs and terminals on Windows, preventing command injection via special characters in URLs or folder paths.
+- Added strict URL character validation before launching external browsers and `--` option separators in `git clone` / `git ls-remote` to prevent Git argument injection.
+- Updated `vite` to `8.4.4` to resolve `GHSA-p4f5-76q4-ffq7` and synchronized Tauri v2 dependencies.
+
 [Unreleased]: https://github.com/formatocd/cd-git/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/formatocd/cd-git/releases/tag/v1.0.0

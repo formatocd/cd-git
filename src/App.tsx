@@ -128,7 +128,6 @@ const STORAGE_TABS_KEY = "easygit.openTabs";
 const STORAGE_ACTIVE_KEY = "easygit.activeRepoPath";
 const STORAGE_RECENT_KEY = "easygit.recentRepos";
 const STORAGE_THEME_KEY = "cdgit.theme";
-const DEFAULT_REPO_PATH = "D:\\Usuarios\\Carlos\\Proyectos\\Rust\\git_client";
 
 function getRepoFolderName(repoPath: string): string {
   const cleaned = repoPath.replace(/[\\/]+$/, "");
@@ -773,18 +772,16 @@ function App() {
     const savedActive = localStorage.getItem(STORAGE_ACTIVE_KEY);
     const savedTabs = readJsonStorage<OpenRepoTab[]>(STORAGE_TABS_KEY, []);
     const savedRecent = readJsonStorage<RecentRepo[]>(STORAGE_RECENT_KEY, []);
-    const initialPath = savedActive || savedTabs[0]?.path || DEFAULT_REPO_PATH;
+    const initialPath = savedActive || savedTabs[0]?.path || "";
 
     validateKnownRepos([
       ...savedTabs.map((t) => t.path),
       ...savedRecent.map((r) => r.path),
     ]);
 
-    loadRepository(initialPath, { switchEvenIfInvalid: true }).then((ok) => {
-      if (!ok && savedTabs.length === 0 && initialPath !== DEFAULT_REPO_PATH) {
-        loadRepository(DEFAULT_REPO_PATH);
-      }
-    });
+    if (initialPath) {
+      loadRepository(initialPath, { switchEvenIfInvalid: true });
+    }
   }, []);
 
   const verifyGitAvailability = useCallback(async (): Promise<boolean> => {

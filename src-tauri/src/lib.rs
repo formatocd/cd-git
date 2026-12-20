@@ -357,6 +357,7 @@ fn workflow_start(path: String, kind: String, name: String) -> Result<String, St
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn workflow_finish(
     path: String,
     kind: String,
