@@ -33,6 +33,8 @@ import {
   workflowFinish,
   initRepository,
   cloneRepository,
+  openInFileExplorer,
+  openRemoteUrl,
   MergeResult,
   RepoSummary,
   CommitWithGraph,
@@ -68,6 +70,8 @@ import { HooksModal } from "./components/HooksModal";
 import { NewTabModal } from "./components/NewTabModal";
 import {
   Folder,
+  FolderOpen,
+  ChevronDown,
   X,
   GitBranch,
   GitCommit,
@@ -217,6 +221,7 @@ function App() {
     readJsonStorage<RecentRepo[]>(STORAGE_RECENT_KEY, []),
   );
   const [isNewTabModalOpen, setIsNewTabModalOpen] = useState(false);
+  const [isRepoMenuOpen, setIsRepoMenuOpen] = useState(false);
   const [invalidRepoPaths, setInvalidRepoPaths] = useState<Set<string>>(new Set());
   const [missingActiveRepoError, setMissingActiveRepoError] = useState<string | null>(null);
 
@@ -839,10 +844,12 @@ function App() {
   useEffect(() => {
     const closeMenu = () => {
       setCommitContextMenu(null);
+      setIsRepoMenuOpen(false);
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setCommitContextMenu(null);
+        setIsRepoMenuOpen(false);
       }
     };
     window.addEventListener("click", closeMenu);
@@ -1646,8 +1653,109 @@ function App() {
 
         {summary && (
           <div className="flex items-center space-x-3 text-xs">
-            <div className="flex items-center space-x-1.5 text-zinc-400">
-              <span className="font-semibold text-zinc-200">{summary.name}</span>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsRepoMenuOpen((v) => !v);
+                }}
+                className="flex items-center space-x-1.5 px-2.5 py-1 rounded bg-zinc-800/70 hover:bg-zinc-800 border border-zinc-700/70 text-zinc-200 transition cursor-pointer"
+                title={repoPath}
+              >
+                <span className="font-semibold">
+                  {openTabs.find((t) => t.path.toLowerCase() === repoPath.toLowerCase())?.name ||
+                    summary.name}
+                </span>
+                <ChevronDown size={13} className="text-zinc-400" />
+              </button>
+
+              {isRepoMenuOpen && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute right-0 top-full mt-1.5 w-56 bg-zinc-900 border border-zinc-700 rounded-md shadow-2xl py-1 z-50 text-xs text-zinc-200"
+                >
+                  <div className="px-3 py-1.5 text-[10px] text-zinc-500 border-b border-zinc-800 font-mono truncate" title={repoPath}>
+                    {repoPath}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setIsRepoMenuOpen(false);
+                      try {
+                        await openInFileExplorer(repoPath);
+                      } catch (err: unknown) {
+                        showError(
+                          "Open Sources Error",
+                          typeof err === "string" ? err : String(err),
+                        );
+                      }
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 flex items-center space-x-2 cursor-pointer transition-colors"
+                  >
+                    <FolderOpen size={13} className="text-sky-400 shrink-0" />
+                    <span>Sources</span>
+                  </button>
+
+                  {remotes.filter((r) => !!r.url).length === 0 ? (
+                    <button
+                      type="button"
+                      disabled
+                      className="w-full text-left px-3 py-1.5 flex items-center space-x-2 text-zinc-500 cursor-not-allowed"
+                      title="No remote configured"
+                    >
+                      <Cloud size={13} className="text-zinc-600 shrink-0" />
+                      <span>Remote</span>
+                    </button>
+                  ) : remotes.filter((r) => !!r.url).length === 1 ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const targetUrl = remotes.find((r) => !!r.url)?.url;
+                        setIsRepoMenuOpen(false);
+                        if (!targetUrl) return;
+                        try {
+                          await openRemoteUrl(targetUrl);
+                        } catch (err: unknown) {
+                          showError(
+                            "Open Remote Error",
+                            typeof err === "string" ? err : String(err),
+                          );
+                        }
+                      }}
+                      className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 flex items-center space-x-2 cursor-pointer transition-colors"
+                    >
+                      <Cloud size={13} className="text-emerald-400 shrink-0" />
+                      <span>Remote</span>
+                    </button>
+                  ) : (
+                    remotes
+                      .filter((r) => !!r.url)
+                      .map((r) => (
+                        <button
+                          key={r.name}
+                          type="button"
+                          onClick={async () => {
+                            setIsRepoMenuOpen(false);
+                            if (!r.url) return;
+                            try {
+                              await openRemoteUrl(r.url);
+                            } catch (err: unknown) {
+                              showError(
+                                "Open Remote Error",
+                                typeof err === "string" ? err : String(err),
+                              );
+                            }
+                          }}
+                          className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 flex items-center space-x-2 cursor-pointer transition-colors"
+                        >
+                          <Cloud size={13} className="text-emerald-400 shrink-0" />
+                          <span className="truncate">Remote ({r.name})</span>
+                        </button>
+                      ))
+                  )}
+                </div>
+              )}
             </div>
             <div className="flex items-center space-x-1 bg-zinc-800 px-2.5 py-1 rounded-full border border-zinc-700">
               <GitBranch size={13} className="text-sky-400" />

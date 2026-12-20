@@ -2896,3 +2896,131 @@ pub fn check_remote_repo_url(url: &str) -> Result<bool, String> {
         "Repository not found or inaccessible.".to_string()
     })
 }
+
+// ---------------------------------------------------------
+// System Utilities (File Explorer, Remote URL, Terminal)
+// ---------------------------------------------------------
+
+pub fn open_in_file_explorer(path: &str) -> Result<(), String> {
+    let target = path.trim();
+    if target.is_empty() || !Path::new(target).exists() {
+        return Err(format!("Path '{}' does not exist.", target));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("explorer")
+            .arg(target)
+            .spawn()
+            .map_err(|e| format!("Failed to open File Explorer: {}", e))?;
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(target)
+            .spawn()
+            .map_err(|e| format!("Failed to open Finder: {}", e))?;
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        Command::new("xdg-open")
+            .arg(target)
+            .spawn()
+            .map_err(|e| format!("Failed to open file manager: {}", e))?;
+    }
+
+    Ok(())
+}
+
+fn normalize_remote_url_to_web(raw_url: &str) -> Result<String, String> {
+    let trimmed = raw_url.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Err("Remote URL is empty.".to_string());
+    }
+
+    let mut web_url = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        let (scheme, rest) = trimmed.split_once("://").unwrap();
+        // Strip optional credentials (e.g. https://user@bitbucket.org/org/repo.git)
+        let cleaned_rest = if let Some(slash_idx) = rest.find('/') {
+            let (authority, path_part) = rest.split_at(slash_idx);
+            let clean_auth = authority
+                .rsplit_once('@')
+                .map(|(_, host)| host)
+                .unwrap_or(authority);
+            format!("{}{}", clean_auth, path_part)
+        } else {
+            rest.rsplit_once('@')
+                .map(|(_, host)| host)
+                .unwrap_or(rest)
+                .to_string()
+        };
+        format!("{}://{}", scheme, cleaned_rest)
+    } else if let Some(rest) = trimmed.strip_prefix("ssh://") {
+        let cleaned = rest
+            .split_once('/')
+            .map(|(authority, path_part)| {
+                let without_user = authority
+                    .rsplit_once('@')
+                    .map(|(_, h)| h)
+                    .unwrap_or(authority);
+                let host_only = without_user
+                    .split_once(':')
+                    .map(|(h, _)| h)
+                    .unwrap_or(without_user);
+                format!("{}/{}", host_only, path_part)
+            })
+            .unwrap_or_else(|| rest.to_string());
+        format!("https://{}", cleaned)
+    } else if let Some(rest) = trimmed.strip_prefix("git://") {
+        format!("https://{}", rest)
+    } else if let Some((left, path_part)) = trimmed.split_once(':') {
+        // SCP-like SSH syntax: git@github.com:org/repo.git, git@gitlab.com:group/sub/repo.git, git@bitbucket.org:ws/repo.git
+        let host = left.rsplit_once('@').map(|(_, h)| h).unwrap_or(left);
+        format!("https://{}/{}", host, path_part.trim_start_matches('/'))
+    } else {
+        return Err(format!("Unsupported remote URL format: '{}'", trimmed));
+    };
+
+    if let Some(stripped) = web_url.strip_suffix(".git") {
+        web_url = stripped.to_string();
+    }
+
+    if !web_url.starts_with("http://") && !web_url.starts_with("https://") {
+        return Err(format!("Could not convert remote URL to a web URL: '{}'", trimmed));
+    }
+
+    Ok(web_url)
+}
+
+pub fn open_remote_url(raw_url: &str) -> Result<(), String> {
+    let web_url = normalize_remote_url_to_web(raw_url)?;
+
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = Command::new("cmd");
+        cmd.args(["/C", "start", "", &web_url]);
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd.spawn()
+            .map_err(|e| format!("Failed to open browser: {}", e))?;
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(&web_url)
+            .spawn()
+            .map_err(|e| format!("Failed to open browser: {}", e))?;
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        Command::new("xdg-open")
+            .arg(&web_url)
+            .spawn()
+            .map_err(|e| format!("Failed to open browser: {}", e))?;
+    }
+
+    Ok(())
+}

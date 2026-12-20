@@ -422,6 +422,16 @@ fn check_remote_repo_url(url: String) -> Result<bool, String> {
     git::check_remote_repo_url(&url)
 }
 
+#[tauri::command]
+fn open_in_file_explorer(path: String) -> Result<(), String> {
+    git::open_in_file_explorer(&path)
+}
+
+#[tauri::command]
+fn open_remote_url(url: String) -> Result<(), String> {
+    git::open_remote_url(&url)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -493,7 +503,9 @@ pub fn run() {
             test_prepare_commit_msg_hook,
             init_repository,
             clone_repository,
-            check_remote_repo_url
+            check_remote_repo_url,
+            open_in_file_explorer,
+            open_remote_url
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

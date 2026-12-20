@@ -590,3 +590,11 @@ export async function cloneRepository(
 export async function checkRemoteRepoUrl(url: string): Promise<boolean> {
   return invoke<boolean>("check_remote_repo_url", { url });
 }
+
+export async function openInFileExplorer(path: string): Promise<void> {
+  return invoke<void>("open_in_file_explorer", { path });
+}
+
+export async function openRemoteUrl(url: string): Promise<void> {
+  return invoke<void>("open_remote_url", { url });
+}
