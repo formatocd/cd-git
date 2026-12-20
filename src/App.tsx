@@ -300,6 +300,13 @@ function App() {
   const [isNewTabModalOpen, setIsNewTabModalOpen] = useState(false);
   const [isRepoMenuOpen, setIsRepoMenuOpen] = useState(false);
   const [isRepoSettingsOpen, setIsRepoSettingsOpen] = useState(false);
+  const [draggingTabPath, setDraggingTabPath] = useState<string | null>(null);
+  const [dropIndicator, setDropIndicator] = useState<{
+    index: number;
+    side: "left" | "right";
+  } | null>(null);
+  const tabElementRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const justDraggedTabRef = useRef(false);
   const [invalidRepoPaths, setInvalidRepoPaths] = useState<Set<string>>(new Set());
   const [missingActiveRepoError, setMissingActiveRepoError] = useState<string | null>(null);
 
@@ -1610,6 +1617,78 @@ function App() {
     }
   };
 
+  const handleTabMouseDown = (e: React.MouseEvent, tabPath: string) => {
+    if (e.button !== 0 || openTabs.length < 2) return;
+    if ((e.target as HTMLElement).closest("button")) return;
+
+    const startX = e.clientX;
+    let hasStartedDrag = false;
+    let currentTarget: { index: number; side: "left" | "right" } | null = null;
+    const tabsSnapshot = openTabs;
+
+    const computeTarget = (clientX: number) => {
+      for (let i = 0; i < tabsSnapshot.length; i++) {
+        const el = tabElementRefs.current.get(tabsSnapshot[i].path);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (clientX <= rect.left + rect.width / 2) {
+          return { index: i, side: "left" as const };
+        }
+      }
+      return { index: tabsSnapshot.length - 1, side: "right" as const };
+    };
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      if (!hasStartedDrag) {
+        if (Math.abs(moveEvent.clientX - startX) < 5) return;
+        hasStartedDrag = true;
+        setDraggingTabPath(tabPath);
+        document.body.style.cursor = "grabbing";
+      }
+      currentTarget = computeTarget(moveEvent.clientX);
+      setDropIndicator(currentTarget);
+    };
+
+    const onMouseUp = () => {
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onMouseUp);
+      document.body.style.cursor = "";
+
+      if (hasStartedDrag) {
+        justDraggedTabRef.current = true;
+        window.setTimeout(() => {
+          justDraggedTabRef.current = false;
+        }, 100);
+
+        if (currentTarget) {
+          const target = currentTarget;
+          setOpenTabs((prev) => {
+            const fromIdx = prev.findIndex(
+              (t) => t.path.toLowerCase() === tabPath.toLowerCase(),
+            );
+            if (fromIdx === -1) return prev;
+            const rawInsertIdx =
+              target.side === "left" ? target.index : target.index + 1;
+            const insertIdx =
+              fromIdx < rawInsertIdx ? rawInsertIdx - 1 : rawInsertIdx;
+            if (insertIdx === fromIdx) return prev;
+            const next = [...prev];
+            const [moved] = next.splice(fromIdx, 1);
+            next.splice(insertIdx, 0, moved);
+            localStorage.setItem(STORAGE_TABS_KEY, JSON.stringify(next));
+            return next;
+          });
+        }
+
+        setDraggingTabPath(null);
+        setDropIndicator(null);
+      }
+    };
+
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
+  };
+
   // Drag handlers for resizable panels in History view
   const handleVerticalResize = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -2090,21 +2169,42 @@ function App() {
       {/* REPOSITORY TABS BAR */}
       {openTabs.length > 0 && (
         <div className="bg-[#18181b] border-b border-zinc-800 px-2 flex items-center space-x-1 overflow-x-auto shrink-0 h-8">
-          {openTabs.map((tab) => {
+          {openTabs.map((tab, idx) => {
             const isActive = tab.path.toLowerCase() === repoPath.toLowerCase();
             const isMissing = invalidRepoPaths.has(tab.path.toLowerCase());
             const isTabLoading =
               loading && loadingRepoPath?.toLowerCase() === tab.path.toLowerCase();
+            const isDragging =
+              draggingTabPath?.toLowerCase() === tab.path.toLowerCase();
+            const showLeftIndicator =
+              dropIndicator?.index === idx &&
+              dropIndicator.side === "left" &&
+              !isDragging;
+            const showRightIndicator =
+              dropIndicator?.index === idx &&
+              dropIndicator.side === "right" &&
+              !isDragging;
             return (
               <div
                 key={tab.path}
+                ref={(el) => {
+                  if (el) {
+                    tabElementRefs.current.set(tab.path, el);
+                  } else {
+                    tabElementRefs.current.delete(tab.path);
+                  }
+                }}
+                onMouseDown={(e) => handleTabMouseDown(e, tab.path)}
                 onClick={() => {
+                  if (justDraggedTabRef.current) return;
                   if (!isActive || missingActiveRepoError) {
                     loadRepository(tab.path, { switchEvenIfInvalid: true });
                   }
                 }}
                 title={isMissing ? `Repository not found: ${tab.path}` : tab.path}
-                className={`group flex items-center space-x-1.5 px-2.5 py-1 rounded-t text-[11px] cursor-pointer transition max-w-48 shrink-0 border-t border-x ${
+                className={`relative group flex items-center space-x-1.5 px-2.5 py-1 rounded-t text-[11px] cursor-pointer transition max-w-48 shrink-0 border-t border-x ${
+                  isDragging ? "opacity-50" : ""
+                } ${
                   isActive
                     ? isMissing
                       ? "bg-[#202023] text-amber-300 font-semibold border-amber-700/60 border-b-[#202023]"
@@ -2114,6 +2214,12 @@ function App() {
                     : "bg-transparent text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 border-transparent"
                 }`}
               >
+                {showLeftIndicator && (
+                  <span className="pointer-events-none absolute -left-1 top-0.5 bottom-0.5 w-0.5 rounded-full bg-sky-400 z-10" />
+                )}
+                {showRightIndicator && (
+                  <span className="pointer-events-none absolute -right-1 top-0.5 bottom-0.5 w-0.5 rounded-full bg-sky-400 z-10" />
+                )}
                 {isTabLoading ? (
                   <RefreshCw size={12} className="text-sky-400 animate-spin shrink-0" />
                 ) : isMissing ? (
