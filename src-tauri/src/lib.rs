@@ -4,7 +4,7 @@ mod models;
 
 use models::{
     AheadBehind, Branch, Commit, CommitHookStatus, CommitWithGraph, FileChange, MergeResult,
-    RemoteInfo, RepoSummary, StashEntry, TagInfo, WorkflowConfig, WorkingTreeStatus,
+    RemoteInfo, RepoIdentity, RepoSummary, StashEntry, TagInfo, WorkflowConfig, WorkingTreeStatus,
 };
 
 #[tauri::command]
@@ -437,6 +437,20 @@ fn open_in_terminal(path: String) -> Result<(), String> {
     git::open_in_terminal(&path)
 }
 
+#[tauri::command]
+fn get_repo_identity(path: String) -> Result<RepoIdentity, String> {
+    git::get_repo_identity(&path)
+}
+
+#[tauri::command]
+fn set_repo_identity(
+    path: String,
+    name: Option<String>,
+    email: Option<String>,
+) -> Result<RepoIdentity, String> {
+    git::set_repo_identity(&path, name.as_deref(), email.as_deref())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -511,7 +525,9 @@ pub fn run() {
             check_remote_repo_url,
             open_in_file_explorer,
             open_remote_url,
-            open_in_terminal
+            open_in_terminal,
+            get_repo_identity,
+            set_repo_identity
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

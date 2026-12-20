@@ -634,11 +634,12 @@ export const NewTabModal: React.FC<NewTabModalProps> = ({
                   </div>
                 )}
                 {cloneUrlStatus === "invalid" && (
-                  <div className="flex items-start space-x-1.5 text-[11px] text-rose-400">
+                  <div
+                    className="flex items-start space-x-1.5 text-[11px] text-rose-400"
+                    title={cloneUrlError || undefined}
+                  >
                     <AlertCircle size={12} className="shrink-0 mt-0.5" />
-                    <span className="break-all">
-                      {cloneUrlError || "Not a valid or accessible Git repository URL"}
-                    </span>
+                    <span>No valid Git repository detected at this URL.</span>
                   </div>
                 )}
               </div>

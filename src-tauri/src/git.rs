@@ -8,7 +8,8 @@ use std::os::windows::process::CommandExt;
 
 use crate::models::{
     AheadBehind, Branch, Commit, CommitHookStatus, CommitWithGraph, FileChange, MergeResult,
-    RemoteInfo, RepoSummary, StashEntry, TagInfo, WorkflowConfig, WorkingFile, WorkingTreeStatus,
+    RemoteInfo, RepoIdentity, RepoSummary, StashEntry, TagInfo, WorkflowConfig, WorkingFile,
+    WorkingTreeStatus,
 };
 
 #[cfg(windows)]
@@ -3115,4 +3116,63 @@ pub fn open_in_terminal(path: &str) -> Result<(), String> {
 
         return Err("No supported terminal emulator found on Linux.".to_string());
     }
+}
+
+// ---------------------------------------------------------
+// Repository Identity (user.name / user.email)
+// ---------------------------------------------------------
+
+fn get_global_git_config_value(repo_path: &str, key: &str) -> Option<String> {
+    let output = create_git_command(repo_path)
+        .args(["config", "--global", "--get", key])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let val = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if val.is_empty() { None } else { Some(val) }
+}
+
+pub fn get_repo_identity(repo_path: &str) -> Result<RepoIdentity, String> {
+    if !is_git_repo(repo_path) {
+        return Err(format!("'{}' is not a Git repository", repo_path));
+    }
+
+    Ok(RepoIdentity {
+        local_name: get_git_config_value(repo_path, "user.name"),
+        local_email: get_git_config_value(repo_path, "user.email"),
+        global_name: get_global_git_config_value(repo_path, "user.name"),
+        global_email: get_global_git_config_value(repo_path, "user.email"),
+    })
+}
+
+pub fn set_repo_identity(
+    repo_path: &str,
+    name: Option<&str>,
+    email: Option<&str>,
+) -> Result<RepoIdentity, String> {
+    if !is_git_repo(repo_path) {
+        return Err(format!("'{}' is not a Git repository", repo_path));
+    }
+
+    match name.map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        Some(val) => set_git_config_value(repo_path, "user.name", val)?,
+        None => {
+            let _ = create_git_command(repo_path)
+                .args(["config", "--local", "--unset", "user.name"])
+                .output();
+        }
+    }
+
+    match email.map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        Some(val) => set_git_config_value(repo_path, "user.email", val)?,
+        None => {
+            let _ = create_git_command(repo_path)
+                .args(["config", "--local", "--unset", "user.email"])
+                .output();
+        }
+    }
+
+    get_repo_identity(repo_path)
 }

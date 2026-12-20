@@ -69,6 +69,7 @@ import { ResetCommitModal } from "./components/ResetCommitModal";
 import { WorkflowModal } from "./components/WorkflowModal";
 import { HooksModal } from "./components/HooksModal";
 import { NewTabModal } from "./components/NewTabModal";
+import { RepoSettingsModal } from "./components/RepoSettingsModal";
 import {
   Folder,
   FolderOpen,
@@ -97,6 +98,7 @@ import {
   Undo2,
   Hash,
   Terminal,
+  Settings,
 } from "./components/Icons";
 import "./App.css";
 
@@ -224,6 +226,7 @@ function App() {
   );
   const [isNewTabModalOpen, setIsNewTabModalOpen] = useState(false);
   const [isRepoMenuOpen, setIsRepoMenuOpen] = useState(false);
+  const [isRepoSettingsOpen, setIsRepoSettingsOpen] = useState(false);
   const [invalidRepoPaths, setInvalidRepoPaths] = useState<Set<string>>(new Set());
   const [missingActiveRepoError, setMissingActiveRepoError] = useState<string | null>(null);
 
@@ -504,6 +507,31 @@ function App() {
   function handleClearRecents() {
     setRecentRepos([]);
     localStorage.removeItem(STORAGE_RECENT_KEY);
+  }
+
+  function handleRenameRepoTitle(newTitle: string) {
+    const trimmed = newTitle.trim();
+    if (!trimmed || !repoPath) return;
+
+    setOpenTabs((prev) => {
+      const next = prev.map((t) =>
+        t.path.toLowerCase() === repoPath.toLowerCase()
+          ? { ...t, name: trimmed }
+          : t,
+      );
+      localStorage.setItem(STORAGE_TABS_KEY, JSON.stringify(next));
+      return next;
+    });
+
+    setRecentRepos((prev) => {
+      const next = prev.map((r) =>
+        r.path.toLowerCase() === repoPath.toLowerCase()
+          ? { ...r, name: trimmed }
+          : r,
+      );
+      localStorage.setItem(STORAGE_RECENT_KEY, JSON.stringify(next));
+      return next;
+    });
   }
 
   // When a commit is selected in History, load its changed files
@@ -1775,6 +1803,20 @@ function App() {
                     <Terminal size={13} className="text-amber-400 shrink-0" />
                     <span>Terminal</span>
                   </button>
+
+                  <div className="my-1 border-t border-zinc-800" />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsRepoMenuOpen(false);
+                      setIsRepoSettingsOpen(true);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 flex items-center space-x-2 cursor-pointer transition-colors"
+                  >
+                    <Settings size={13} className="text-zinc-300 shrink-0" />
+                    <span>Settings</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -2742,6 +2784,21 @@ function App() {
         }}
         onCloneRepo={handleCloneRepository}
         onCreateRepo={handleCreateRepository}
+      />
+
+      {/* REPOSITORY SETTINGS MODAL */}
+      <RepoSettingsModal
+        isOpen={isRepoSettingsOpen}
+        onClose={() => setIsRepoSettingsOpen(false)}
+        repoPath={repoPath}
+        repoTitle={
+          openTabs.find((t) => t.path.toLowerCase() === repoPath.toLowerCase())?.name ||
+          summary?.name ||
+          ""
+        }
+        remotes={remotes}
+        onRefresh={() => refreshAll(true)}
+        onRenameTitle={handleRenameRepoTitle}
       />
 
       {/* CREATE TAG MODAL */}
