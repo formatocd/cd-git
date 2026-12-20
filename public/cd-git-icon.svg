@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <!-- Dark navy squircle background gradient -->
+    <linearGradient id="bgGrad" x1="80" y1="80" x2="944" y2="944" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1120" />
+      <stop offset="55%" stop-color="#111936" />
+      <stop offset="100%" stop-color="#1D2A5E" />
+    </linearGradient>
+
+    <!-- Subtle inner border highlight -->
+    <linearGradient id="borderGrad" x1="120" y1="80" x2="904" y2="944" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#C084FC" stop-opacity="0.14" />
+    </linearGradient>
+
+    <!-- Signature Formato CD / CD Remote cyan -> indigo -> violet gradient -->
+    <linearGradient id="accentGrad" x1="160" y1="160" x2="864" y2="864" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="48%" stop-color="#6366F1" />
+      <stop offset="100%" stop-color="#C084FC" />
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded squircle app icon background (transparent outside corners) -->
+  <rect x="48" y="48" width="928" height="928" rx="220" fill="url(#bgGrad)" />
+  <rect x="52" y="52" width="920" height="920" rx="216" stroke="url(#borderGrad)" stroke-width="8" />
+
+  <!-- Outer circular ring -->
+  <circle cx="512" cy="512" r="356" stroke="url(#accentGrad)" stroke-width="46" />
+
+  <!-- Minimalist Git branch symbol inside the ring -->
+  <!-- Vertical stem connecting top-left and bottom-left nodes -->
+  <line
+    x1="410"
+    y1="408"
+    x2="410"
+    y2="616"
+    stroke="url(#accentGrad)"
+    stroke-width="44"
+    stroke-linecap="round"
+  />
+
+  <!-- Smooth S-curve branching from bottom-left stem to top-right node -->
+  <path
+    d="M 410 616 C 410 512, 624 544, 624 408"
+    stroke="url(#accentGrad)"
+    stroke-width="44"
+    stroke-linecap="round"
+    fill="none"
+  />
+
+  <!-- Three hollow circular nodes (matching stroke thickness) -->
+  <circle cx="410" cy="350" r="58" fill="#0F172E" stroke="url(#accentGrad)" stroke-width="44" />
+  <circle cx="410" cy="674" r="58" fill="#131C3A" stroke="url(#accentGrad)" stroke-width="44" />
+  <circle cx="624" cy="350" r="58" fill="#121B38" stroke="url(#accentGrad)" stroke-width="44" />
+</svg>

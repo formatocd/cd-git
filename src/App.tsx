@@ -1484,11 +1484,6 @@ function App() {
       {/* 1. TOP TOOLBAR */}
       <header className="flex items-center justify-between px-4 py-2 bg-[#202023] border-b border-zinc-800 shrink-0">
         <div className="flex items-center space-x-2">
-          <div className="flex items-center space-x-2 mr-4">
-            <span className="text-xl">🦀</span>
-            <span className="font-bold text-base tracking-tight text-white">easy-git</span>
-          </div>
-
           <div className="relative flex items-center">
             <button
               onClick={handleSelectFolder}
