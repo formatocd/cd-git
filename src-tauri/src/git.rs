@@ -2749,3 +2749,150 @@ pub fn test_prepare_commit_msg_hook(
 
     Ok(resulting_msg)
 }
+
+// ---------------------------------------------------------
+// Repository Creation & Cloning
+// ---------------------------------------------------------
+
+pub fn init_repository(path: &str, initial_branch: Option<&str>) -> Result<String, String> {
+    let target = path.trim();
+    if target.is_empty() {
+        return Err("Repository path cannot be empty.".to_string());
+    }
+
+    fs::create_dir_all(target)
+        .map_err(|e| format!("Failed to create directory '{}': {}", target, e))?;
+
+    let branch = initial_branch
+        .map(|b| b.trim())
+        .filter(|b| !b.is_empty())
+        .unwrap_or("main");
+
+    let mut cmd = create_git_command(target);
+    cmd.args(["init", "-b", branch]);
+    let mut output = cmd
+        .output()
+        .map_err(|e| format!("Failed to initialize Git repository: {}", e))?;
+
+    if !output.status.success() {
+        // Fallback for older Git versions without -b
+        let mut fallback = create_git_command(target);
+        fallback.args(["init"]);
+        output = fallback
+            .output()
+            .map_err(|e| format!("Failed to initialize Git repository: {}", e))?;
+        if !output.status.success() {
+            let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if !err.is_empty() {
+                err
+            } else {
+                "Failed to initialize Git repository.".to_string()
+            });
+        }
+        let _ = create_git_command(target)
+            .args(["symbolic-ref", "HEAD", &format!("refs/heads/{}", branch)])
+            .output();
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    Ok(if stdout.is_empty() {
+        format!("Initialized empty Git repository in '{}'", target)
+    } else {
+        stdout
+    })
+}
+
+pub fn clone_repository(url: &str, dest_path: &str) -> Result<String, String> {
+    let src = url.trim();
+    let dest = dest_path.trim();
+
+    if src.is_empty() {
+        return Err("Repository URL cannot be empty.".to_string());
+    }
+    if dest.is_empty() {
+        return Err("Destination path cannot be empty.".to_string());
+    }
+
+    let dest_p = Path::new(dest);
+    if dest_p.exists() {
+        if !dest_p.is_dir() {
+            return Err(format!("Destination path '{}' is not a directory.", dest));
+        }
+        let mut entries = fs::read_dir(dest_p)
+            .map_err(|e| format!("Failed to inspect destination directory: {}", e))?;
+        if entries.next().is_some() {
+            return Err(
+                "Destination directory is not empty. Please select an empty folder to clone into."
+                    .to_string(),
+            );
+        }
+    }
+
+    if let Some(parent) = dest_p.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create parent directory: {}", e))?;
+        }
+    }
+
+    let mut cmd = Command::new("git");
+    cmd.args(["clone", src, dest]);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let output = cmd
+        .output()
+        .map_err(|e| format!("Failed to execute git clone: {}", e))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    let combined = format!("{}\n{}", stdout, stderr).trim().to_string();
+
+    if !output.status.success() {
+        return Err(if !combined.is_empty() {
+            combined
+        } else {
+            "Failed to clone repository.".to_string()
+        });
+    }
+
+    Ok(if combined.is_empty() {
+        format!("Cloned '{}' into '{}'", src, dest)
+    } else {
+        combined
+    })
+}
+
+pub fn check_remote_repo_url(url: &str) -> Result<bool, String> {
+    let src = url.trim();
+    if src.is_empty() {
+        return Ok(false);
+    }
+
+    let mut cmd = Command::new("git");
+    cmd.args(["ls-remote", "--exit-code", src])
+        .env("GIT_TERMINAL_PROMPT", "0");
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let output = cmd
+        .output()
+        .map_err(|e| format!("Failed to check remote URL: {}", e))?;
+
+    // Exit code 0 = valid repo with refs; exit code 2 with empty stderr = valid empty repo;
+    // any other non-zero exit (128, etc.) = invalid/unreachable repo.
+    if output.status.success() {
+        return Ok(true);
+    }
+
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if output.status.code() == Some(2) && stderr.is_empty() {
+        return Ok(true);
+    }
+
+    Err(if !stderr.is_empty() {
+        stderr
+    } else {
+        "Repository not found or inaccessible.".to_string()
+    })
+}

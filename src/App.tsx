@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { open, ask } from "@tauri-apps/plugin-dialog";
+import { ask } from "@tauri-apps/plugin-dialog";
 import {
   isGitRepo,
   openRepository,
@@ -31,6 +31,8 @@ import {
   resetToCommit,
   workflowStart,
   workflowFinish,
+  initRepository,
+  cloneRepository,
   MergeResult,
   RepoSummary,
   CommitWithGraph,
@@ -63,10 +65,9 @@ import { OperationModal, OperationModalState } from "./components/OperationModal
 import { ResetCommitModal } from "./components/ResetCommitModal";
 import { WorkflowModal } from "./components/WorkflowModal";
 import { HooksModal } from "./components/HooksModal";
+import { NewTabModal } from "./components/NewTabModal";
 import {
-  FolderOpen,
   Folder,
-  ChevronDown,
   X,
   GitBranch,
   GitCommit,
@@ -176,6 +177,7 @@ function App() {
   const [fetchToast, setFetchToast] = useState<{ message: string; type: "success" | "error" } | null>(null);
   const [refreshKey, setRefreshKey] = useState<number>(0);
   const inFlightRefreshRef = useRef<Promise<void> | null>(null);
+  const activeRepoPathRef = useRef<string>("");
 
   // Active view: "history" (Commit DAG), "working_copy" (Staging & Commit), or "stash" (Stash preview)
   const [activeView, setActiveView] = useState<"history" | "working_copy" | "stash">("history");
@@ -206,6 +208,7 @@ function App() {
   const [copiedHash, setCopiedHash] = useState(false);
 
   const [loading, setLoading] = useState(false);
+  const [loadingRepoPath, setLoadingRepoPath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openTabs, setOpenTabs] = useState<OpenRepoTab[]>(() =>
     readJsonStorage<OpenRepoTab[]>(STORAGE_TABS_KEY, []),
@@ -213,7 +216,7 @@ function App() {
   const [recentRepos, setRecentRepos] = useState<RecentRepo[]>(() =>
     readJsonStorage<RecentRepo[]>(STORAGE_RECENT_KEY, []),
   );
-  const [isRecentMenuOpen, setIsRecentMenuOpen] = useState(false);
+  const [isNewTabModalOpen, setIsNewTabModalOpen] = useState(false);
   const [invalidRepoPaths, setInvalidRepoPaths] = useState<Set<string>>(new Set());
   const [missingActiveRepoError, setMissingActiveRepoError] = useState<string | null>(null);
 
@@ -260,10 +263,12 @@ function App() {
 
   async function loadRepository(
     path: string,
-    options?: { switchEvenIfInvalid?: boolean },
+    options?: { switchEvenIfInvalid?: boolean; customName?: string },
   ) {
     if (!path.trim()) return false;
+    activeRepoPathRef.current = path;
     setLoading(true);
+    setLoadingRepoPath(path);
     setError(null);
     setMissingActiveRepoError(null);
 
@@ -278,6 +283,11 @@ function App() {
         getTags(path).catch(() => []),
       ]);
 
+      // Ignore stale load if user already switched to another tab
+      if (activeRepoPathRef.current !== path) {
+        return false;
+      }
+
       setSummary(repoSummary);
       setBranches(repoBranches);
       setCommits(repoCommits);
@@ -291,6 +301,7 @@ function App() {
       setSelectedStashFile(null);
       setStashDiffText(null);
       setRepoPath(path);
+      setRefreshKey((k) => k + 1);
 
       setInvalidRepoPaths((prev) => {
         const key = path.toLowerCase();
@@ -300,7 +311,14 @@ function App() {
         return next;
       });
 
-      const resolvedName = repoSummary.name || getRepoFolderName(path);
+      const existingTab = openTabs.find(
+        (t) => t.path.toLowerCase() === path.toLowerCase(),
+      );
+      const resolvedName =
+        options?.customName?.trim() ||
+        existingTab?.name ||
+        repoSummary.name ||
+        getRepoFolderName(path);
 
       setOpenTabs((prev) => {
         const exists = prev.some((t) => t.path.toLowerCase() === path.toLowerCase());
@@ -364,11 +382,11 @@ function App() {
       return false;
     } finally {
       setLoading(false);
+      setLoadingRepoPath(null);
     }
   }
 
   async function handleSelectRecentRepo(rec: RecentRepo) {
-    setIsRecentMenuOpen(false);
     const valid = await isGitRepo(rec.path).catch(() => false);
     if (!valid) {
       setInvalidRepoPaths((prev) => {
@@ -397,7 +415,61 @@ function App() {
       return;
     }
 
-    await loadRepository(rec.path);
+    await loadRepository(rec.path, { customName: rec.name });
+  }
+
+  async function handleCloneRepository(
+    url: string,
+    destPath: string,
+    repoName: string,
+  ) {
+    setOperationModal({
+      status: "running",
+      title: "Clone Repository",
+      message: `Cloning '${repoName}' from ${url}...`,
+    });
+
+    try {
+      const output = await cloneRepository(url, destPath);
+      await loadRepository(destPath, { customName: repoName });
+      setOperationModal({
+        status: "success",
+        title: "Repository Cloned",
+        message: `Repository '${repoName}' cloned successfully.`,
+        output,
+      });
+    } catch (err: unknown) {
+      setOperationModal(null);
+      const msg = typeof err === "string" ? err : String(err);
+      showError("Clone Repository Error", msg);
+    }
+  }
+
+  async function handleCreateRepository(
+    destPath: string,
+    repoName: string,
+    initialBranch: string,
+  ) {
+    setOperationModal({
+      status: "running",
+      title: "Create Repository",
+      message: `Initializing '${repoName}' on branch '${initialBranch}'...`,
+    });
+
+    try {
+      const output = await initRepository(destPath, initialBranch);
+      await loadRepository(destPath, { customName: repoName });
+      setOperationModal({
+        status: "success",
+        title: "Repository Created",
+        message: `Created Git repository '${repoName}' successfully.`,
+        output,
+      });
+    } catch (err: unknown) {
+      setOperationModal(null);
+      const msg = typeof err === "string" ? err : String(err);
+      showError("Create Repository Error", msg);
+    }
   }
 
   async function handleCloseTab(tabPath: string, e: React.MouseEvent) {
@@ -425,22 +497,6 @@ function App() {
   function handleClearRecents() {
     setRecentRepos([]);
     localStorage.removeItem(STORAGE_RECENT_KEY);
-  }
-
-  async function handleSelectFolder() {
-    try {
-      const selected = await open({
-        directory: true,
-        multiple: false,
-        title: "Select a Git repository",
-      });
-
-      if (selected && typeof selected === "string") {
-        await loadRepository(selected);
-      }
-    } catch (err: unknown) {
-      setError(typeof err === "string" ? err : String(err));
-    }
   }
 
   // When a commit is selected in History, load its changed files
@@ -617,14 +673,14 @@ function App() {
     });
   }, []);
 
-  // Re-validate tabs & recent repos when opening the Recent dropdown or regaining focus
+  // Re-validate tabs & recent repos when opening the New Tab modal or regaining focus
   useEffect(() => {
-    if (!isRecentMenuOpen) return;
+    if (!isNewTabModalOpen) return;
     validateKnownRepos([
       ...openTabs.map((t) => t.path),
       ...recentRepos.map((r) => r.path),
     ]);
-  }, [isRecentMenuOpen, openTabs, recentRepos, validateKnownRepos]);
+  }, [isNewTabModalOpen, openTabs, recentRepos, validateKnownRepos]);
 
   useEffect(() => {
     const onWindowFocus = () => {
@@ -638,7 +694,8 @@ function App() {
   }, [openTabs, recentRepos, validateKnownRepos]);
 
   const refreshAll = useCallback(async (force = false) => {
-    if (!repoPath) return;
+    const targetPath = repoPath;
+    if (!targetPath) return;
     if (inFlightRefreshRef.current) {
       if (!force) {
         return inFlightRefreshRef.current;
@@ -649,14 +706,19 @@ function App() {
     const promise = (async () => {
       try {
         const [repoSummary, repoBranches, repoCommits, repoRemotes, ab, repoStashes, repoTags] = await Promise.all([
-          openRepository(repoPath),
-          getBranches(repoPath),
-          getCommitGraph(repoPath, 100),
-          getRemotes(repoPath).catch(() => []),
-          getAheadBehind(repoPath).catch(() => ({ ahead: 0, behind: 0 })),
-          getStashes(repoPath).catch(() => []),
-          getTags(repoPath).catch(() => []),
+          openRepository(targetPath),
+          getBranches(targetPath),
+          getCommitGraph(targetPath, 100),
+          getRemotes(targetPath).catch(() => []),
+          getAheadBehind(targetPath).catch(() => ({ ahead: 0, behind: 0 })),
+          getStashes(targetPath).catch(() => []),
+          getTags(targetPath).catch(() => []),
         ]);
+
+        // Discard stale refresh if the active repository tab changed while fetching
+        if (activeRepoPathRef.current !== targetPath) {
+          return;
+        }
 
         setSummary(repoSummary);
         setBranches(repoBranches);
@@ -690,7 +752,7 @@ function App() {
     return promise;
   }, [repoPath]);
 
-  // Auto-refresh when window regains focus, becomes visible, or periodically every 5 seconds
+  // Auto-refresh when window regains focus or becomes visible
   useEffect(() => {
     if (!repoPath) return;
 
@@ -707,14 +769,9 @@ function App() {
     window.addEventListener("focus", handleFocus);
     document.addEventListener("visibilitychange", handleVisibility);
 
-    const interval = setInterval(() => {
-      refreshAll();
-    }, 5000);
-
     return () => {
       window.removeEventListener("focus", handleFocus);
       document.removeEventListener("visibilitychange", handleVisibility);
-      clearInterval(interval);
     };
   }, [repoPath, refreshAll]);
 
@@ -780,12 +837,10 @@ function App() {
   useEffect(() => {
     const closeMenu = () => {
       setCommitContextMenu(null);
-      setIsRecentMenuOpen(false);
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setCommitContextMenu(null);
-        setIsRecentMenuOpen(false);
       }
     };
     window.addEventListener("click", closeMenu);
@@ -1484,132 +1539,6 @@ function App() {
       {/* 1. TOP TOOLBAR */}
       <header className="flex items-center justify-between px-4 py-2 bg-[#202023] border-b border-zinc-800 shrink-0">
         <div className="flex items-center space-x-2">
-          <div className="relative flex items-center">
-            <button
-              onClick={handleSelectFolder}
-              className="flex items-center space-x-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium rounded-l transition cursor-pointer border-r border-zinc-700/80"
-              title="Open Git repository folder"
-            >
-              <FolderOpen size={15} className="text-sky-400" />
-              <span>Open Repo</span>
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsRecentMenuOpen((v) => !v);
-              }}
-              className="px-1.5 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs rounded-r transition cursor-pointer"
-              title="Recent Repositories"
-            >
-              <ChevronDown size={14} />
-            </button>
-
-            {isRecentMenuOpen && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="absolute left-0 top-full mt-1.5 w-80 bg-zinc-900 border border-zinc-700 rounded-md shadow-2xl z-50 overflow-hidden text-xs"
-              >
-                <div className="px-3 py-2 bg-[#232327] border-b border-zinc-800 flex items-center justify-between">
-                  <span className="font-semibold text-zinc-300 text-[11px] uppercase tracking-wider">
-                    Recent Repositories
-                  </span>
-                  {recentRepos.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleClearRecents}
-                      className="text-[10px] text-zinc-400 hover:text-red-300 transition cursor-pointer"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-
-                <div className="max-h-64 overflow-y-auto divide-y divide-zinc-800/50">
-                  {recentRepos.length === 0 ? (
-                    <div className="p-3 text-center text-zinc-500 text-[11px] italic">
-                      No recent repositories yet
-                    </div>
-                  ) : (
-                    recentRepos.map((rec) => {
-                      const isActive = rec.path.toLowerCase() === repoPath.toLowerCase();
-                      const isMissing = invalidRepoPaths.has(rec.path.toLowerCase());
-                      return (
-                        <div
-                          key={rec.path}
-                          onClick={() => handleSelectRecentRepo(rec)}
-                          className={`group px-3 py-2 flex items-center justify-between gap-2 cursor-pointer transition ${
-                            isActive
-                              ? "bg-sky-600/15 text-sky-200"
-                              : isMissing
-                              ? "hover:bg-amber-950/30 text-zinc-400"
-                              : "hover:bg-zinc-800/80 text-zinc-200"
-                          }`}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center space-x-1.5">
-                              {isMissing ? (
-                                <AlertTriangle
-                                  size={12}
-                                  className="text-amber-400 shrink-0"
-                                />
-                              ) : (
-                                <Folder
-                                  size={12}
-                                  className={isActive ? "text-sky-400 shrink-0" : "text-zinc-400 shrink-0"}
-                                />
-                              )}
-                              <span className={`font-medium truncate ${isMissing ? "text-amber-200/90" : ""}`}>
-                                {rec.name}
-                              </span>
-                              {isActive && !isMissing && (
-                                <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/30">
-                                  Active
-                                </span>
-                              )}
-                              {isMissing && (
-                                <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                                  Not found
-                                </span>
-                              )}
-                            </div>
-                            <div className="text-[10px] text-zinc-500 font-mono truncate pl-4">
-                              {rec.path}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={(e) => handleRemoveRecent(rec.path, e)}
-                            className="p-1 rounded text-zinc-500 hover:text-red-400 hover:bg-red-950/40 opacity-0 group-hover:opacity-100 transition cursor-pointer shrink-0"
-                            title="Remove from recent list"
-                          >
-                            <X size={12} />
-                          </button>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-
-                <div className="p-1.5 bg-[#1b1b1e] border-t border-zinc-800">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsRecentMenuOpen(false);
-                      handleSelectFolder();
-                    }}
-                    className="w-full px-2.5 py-1.5 rounded hover:bg-zinc-800 text-sky-400 font-medium text-left flex items-center space-x-1.5 cursor-pointer transition"
-                  >
-                    <FolderOpen size={13} />
-                    <span>Browse Folder...</span>
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="h-4 w-px bg-zinc-700 mx-1" />
-
           {/* Action buttons */}
           <button
             onClick={() => setActiveView("working_copy")}
@@ -1751,6 +1680,8 @@ function App() {
           {openTabs.map((tab) => {
             const isActive = tab.path.toLowerCase() === repoPath.toLowerCase();
             const isMissing = invalidRepoPaths.has(tab.path.toLowerCase());
+            const isTabLoading =
+              loading && loadingRepoPath?.toLowerCase() === tab.path.toLowerCase();
             return (
               <div
                 key={tab.path}
@@ -1770,7 +1701,9 @@ function App() {
                     : "bg-transparent text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 border-transparent"
                 }`}
               >
-                {isMissing ? (
+                {isTabLoading ? (
+                  <RefreshCw size={12} className="text-sky-400 animate-spin shrink-0" />
+                ) : isMissing ? (
                   <AlertTriangle size={12} className="text-amber-400 shrink-0" />
                 ) : (
                   <Folder
@@ -1794,9 +1727,9 @@ function App() {
           })}
           <button
             type="button"
-            onClick={handleSelectFolder}
+            onClick={() => setIsNewTabModalOpen(true)}
             className="p-1 rounded text-zinc-400 hover:text-sky-400 hover:bg-zinc-800/70 transition cursor-pointer shrink-0"
-            title="Open repository in new tab"
+            title="Add, Clone, or Create repository"
           >
             <Plus size={13} />
           </button>
@@ -1835,6 +1768,25 @@ function App() {
 
       {/* 2. MAIN BODY */}
       <div className="flex flex-1 overflow-hidden relative">
+        {loading && (
+          <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#141416]/80 backdrop-blur-[2px]">
+            <div className="flex items-center space-x-3 px-5 py-3.5 bg-[#1f1f23] border border-zinc-700/80 rounded-lg shadow-2xl text-xs text-zinc-200">
+              <RefreshCw size={16} className="text-sky-400 animate-spin shrink-0" />
+              <span>
+                Loading repository{" "}
+                {loadingRepoPath ? (
+                  <strong className="text-sky-300 font-mono">
+                    {getRepoFolderName(loadingRepoPath)}
+                  </strong>
+                ) : (
+                  ""
+                )}
+                ...
+              </span>
+            </div>
+          </div>
+        )}
+
         {missingActiveRepoError && (
           <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#141416]/95 backdrop-blur-xs p-6">
             <div className="w-full max-w-md bg-[#1f1f23] border border-amber-700/70 rounded-lg shadow-2xl overflow-hidden text-xs text-zinc-200">
@@ -2642,6 +2594,23 @@ function App() {
         onClose={() => setIsHooksOpen(false)}
         repoPath={repoPath}
         onSaved={(msg) => showToast(msg, "success")}
+      />
+
+      {/* NEW TAB MODAL (ADD / CLONE / CREATE) */}
+      <NewTabModal
+        isOpen={isNewTabModalOpen}
+        onClose={() => setIsNewTabModalOpen(false)}
+        activeRepoPath={repoPath}
+        recentRepos={recentRepos}
+        invalidRepoPaths={invalidRepoPaths}
+        onSelectRecent={handleSelectRecentRepo}
+        onRemoveRecent={handleRemoveRecent}
+        onClearRecents={handleClearRecents}
+        onAddExisting={async (path, title) => {
+          await loadRepository(path, { customName: title });
+        }}
+        onCloneRepo={handleCloneRepository}
+        onCreateRepo={handleCreateRepository}
       />
 
       {/* CREATE TAG MODAL */}

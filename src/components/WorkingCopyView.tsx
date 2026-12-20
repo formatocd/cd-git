@@ -68,6 +68,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
       if (allFiles.length === 0) {
         setSelectedFile(null);
         setDiffText(null);
+        setLoadingDiff(false);
         return;
       }
 
@@ -115,6 +116,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
   useEffect(() => {
     if (!selectedFile) {
       setDiffText(null);
+      setLoadingDiff(false);
       return;
     }
 

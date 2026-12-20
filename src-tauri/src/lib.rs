@@ -407,6 +407,21 @@ fn test_prepare_commit_msg_hook(
     git::test_prepare_commit_msg_hook(&path, &content, &sample_message, sample_branch.as_deref())
 }
 
+#[tauri::command]
+fn init_repository(path: String, initial_branch: Option<String>) -> Result<String, String> {
+    git::init_repository(&path, initial_branch.as_deref())
+}
+
+#[tauri::command]
+fn clone_repository(url: String, dest_path: String) -> Result<String, String> {
+    git::clone_repository(&url, &dest_path)
+}
+
+#[tauri::command]
+fn check_remote_repo_url(url: String) -> Result<bool, String> {
+    git::check_remote_repo_url(&url)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -475,7 +490,10 @@ pub fn run() {
             get_prepare_commit_msg_hook,
             install_prepare_commit_msg_hook,
             remove_prepare_commit_msg_hook,
-            test_prepare_commit_msg_hook
+            test_prepare_commit_msg_hook,
+            init_repository,
+            clone_repository,
+            check_remote_repo_url
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

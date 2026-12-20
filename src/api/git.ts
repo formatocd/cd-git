@@ -569,3 +569,24 @@ export async function testPrepareCommitMsgHook(
     sampleBranch: sampleBranch || null,
   });
 }
+
+export async function initRepository(
+  path: string,
+  initialBranch?: string,
+): Promise<string> {
+  return invoke<string>("init_repository", {
+    path,
+    initialBranch: initialBranch || null,
+  });
+}
+
+export async function cloneRepository(
+  url: string,
+  destPath: string,
+): Promise<string> {
+  return invoke<string>("clone_repository", { url, destPath });
+}
+
+export async function checkRemoteRepoUrl(url: string): Promise<boolean> {
+  return invoke<boolean>("check_remote_repo_url", { url });
+}
