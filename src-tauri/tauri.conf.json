@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "easy-git",
-  "version": "0.1.0",
-  "identifier": "es.formatocd.easy-git",
+  "productName": "CD Git",
+  "version": "1.0.0",
+  "identifier": "es.formatocd.cd-git",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -12,9 +12,12 @@
   "app": {
     "windows": [
       {
-        "title": "easy-git",
-        "width": 800,
-        "height": 600
+        "title": "CD Git",
+        "width": 1360,
+        "height": 820,
+        "minWidth": 1120,
+        "minHeight": 640,
+        "center": true
       }
     ],
     "security": {

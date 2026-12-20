@@ -8,11 +8,14 @@ use std::os::windows::process::CommandExt;
 
 use crate::models::{
     AheadBehind, Branch, Commit, CommitHookStatus, CommitWithGraph, FileChange, MergeResult,
-    RemoteInfo, RepoSummary, StashEntry, TagInfo, WorkflowConfig, WorkingFile, WorkingTreeStatus,
+    RemoteInfo, RepoIdentity, RepoSummary, StashEntry, TagInfo, WorkflowConfig, WorkingFile,
+    WorkingTreeStatus,
 };
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
+#[cfg(windows)]
+const CREATE_NEW_CONSOLE: u32 = 0x00000010;
 
 fn create_git_command(repo_path: &str) -> Command {
     let mut cmd = Command::new("git");
@@ -205,10 +208,10 @@ pub fn get_branches(path: &str) -> Result<Vec<Branch>, String> {
         let target_hash = parts[3].trim().to_string();
         let is_remote = full_ref.starts_with("refs/remotes/");
 
-        if is_remote {
-            if let Some(stripped) = full_ref.strip_prefix("refs/remotes/") {
-                name = stripped.to_string();
-            }
+        if is_remote
+            && let Some(stripped) = full_ref.strip_prefix("refs/remotes/")
+        {
+            name = stripped.to_string();
         }
 
         branches.push(Branch {
@@ -238,25 +241,23 @@ pub fn get_head_hash(path: &str) -> Result<String, String> {
 pub fn get_commits_with_graph(path: &str, limit: Option<usize>) -> Result<Vec<CommitWithGraph>, String> {
     let mut commits = get_commits(path, limit)?;
 
-    if !commits.is_empty() {
-        if let Ok(summary) = get_repo_summary(path) {
-            if !summary.is_clean {
-                if let Ok(head_hash) = get_head_hash(path) {
-                    let uncommitted = Commit {
-                        hash: "uncommitted".to_string(),
-                        short_hash: "—".to_string(),
-                        parents: vec![head_hash],
-                        author_name: "—".to_string(),
-                        author_email: "".to_string(),
-                        timestamp: 0,
-                        summary: "Uncommitted changes".to_string(),
-                        body: "".to_string(),
-                        refs: vec![],
-                    };
-                    commits.insert(0, uncommitted);
-                }
-            }
-        }
+    if !commits.is_empty()
+        && let Ok(summary) = get_repo_summary(path)
+        && !summary.is_clean
+        && let Ok(head_hash) = get_head_hash(path)
+    {
+        let uncommitted = Commit {
+            hash: "uncommitted".to_string(),
+            short_hash: "—".to_string(),
+            parents: vec![head_hash],
+            author_name: "—".to_string(),
+            author_email: "".to_string(),
+            timestamp: 0,
+            summary: "Uncommitted changes".to_string(),
+            body: "".to_string(),
+            refs: vec![],
+        };
+        commits.insert(0, uncommitted);
     }
 
     Ok(crate::graph::compute_graph(commits))
@@ -455,21 +456,23 @@ pub fn get_working_file_diff(
 
     // Check if the file on disk has unresolved merge conflict markers
     let full_path = Path::new(repo_path).join(file_path);
-    if let Ok(content) = fs::read_to_string(&full_path) {
-        if content.contains("<<<<<<<") && content.contains("=======") && content.contains(">>>>>>>") {
-            let lines: Vec<&str> = content.lines().collect();
-            let mut diff = format!("@@ -1,{} +1,{} @@ [CONFLICT MARKERS]\n", lines.len(), lines.len());
-            for line in lines {
-                if line.starts_with("<<<<<<<") || line.starts_with("=======") || line.starts_with(">>>>>>>") {
-                    diff.push('!');
-                } else {
-                    diff.push(' ');
-                }
-                diff.push_str(line);
-                diff.push('\n');
+    if let Ok(content) = fs::read_to_string(&full_path)
+        && content.contains("<<<<<<<")
+        && content.contains("=======")
+        && content.contains(">>>>>>>")
+    {
+        let lines: Vec<&str> = content.lines().collect();
+        let mut diff = format!("@@ -1,{} +1,{} @@ [CONFLICT MARKERS]\n", lines.len(), lines.len());
+        for line in lines {
+            if line.starts_with("<<<<<<<") || line.starts_with("=======") || line.starts_with(">>>>>>>") {
+                diff.push('!');
+            } else {
+                diff.push(' ');
             }
-            return Ok(diff);
+            diff.push_str(line);
+            diff.push('\n');
         }
+        return Ok(diff);
     }
 
     if is_staged {
@@ -639,10 +642,10 @@ pub fn discard_file_changes(repo_path: &str, file_path: &str) -> Result<(), Stri
             .args(["checkout", "HEAD", "--", file_path])
             .output();
 
-        if let Ok(out) = res {
-            if out.status.success() {
-                return Ok(());
-            }
+        if let Ok(out) = res
+            && out.status.success()
+        {
+            return Ok(());
         }
 
         // Fallback: restore staged then restore worktree
@@ -794,21 +797,21 @@ pub fn get_ahead_behind(repo_path: &str) -> Result<AheadBehind, String> {
     }
 
     // Fallback: check if remote branch with same name exists (e.g. origin/<branch>)
-    if let Ok(summary) = get_repo_summary(repo_path) {
-        if let Some(branch) = summary.current_branch {
-            let target = format!("origin/{}", branch);
-            let mut fallback_cmd = create_git_command(repo_path);
-            fallback_cmd.args(["rev-list", "--left-right", "--count", &format!("HEAD...{}", target)]);
-            if let Ok(fb_output) = fallback_cmd.output() {
-                if fb_output.status.success() {
-                    let stdout = String::from_utf8_lossy(&fb_output.stdout);
-                    let counts: Vec<&str> = stdout.split_whitespace().collect();
-                    if counts.len() >= 2 {
-                        let ahead = counts[0].parse::<usize>().unwrap_or(0);
-                        let behind = counts[1].parse::<usize>().unwrap_or(0);
-                        return Ok(AheadBehind { ahead, behind });
-                    }
-                }
+    if let Ok(summary) = get_repo_summary(repo_path)
+        && let Some(branch) = summary.current_branch
+    {
+        let target = format!("origin/{}", branch);
+        let mut fallback_cmd = create_git_command(repo_path);
+        fallback_cmd.args(["rev-list", "--left-right", "--count", &format!("HEAD...{}", target)]);
+        if let Ok(fb_output) = fallback_cmd.output()
+            && fb_output.status.success()
+        {
+            let stdout = String::from_utf8_lossy(&fb_output.stdout);
+            let counts: Vec<&str> = stdout.split_whitespace().collect();
+            if counts.len() >= 2 {
+                let ahead = counts[0].parse::<usize>().unwrap_or(0);
+                let behind = counts[1].parse::<usize>().unwrap_or(0);
+                return Ok(AheadBehind { ahead, behind });
             }
         }
     }
@@ -1101,17 +1104,19 @@ pub fn create_branch(
     let mut cmd = create_git_command(repo_path);
     if checkout {
         cmd.args(["checkout", "-b", name]);
-        if let Some(hash) = target_hash {
-            if !hash.trim().is_empty() && hash != "uncommitted" {
-                cmd.arg(hash.trim());
-            }
+        if let Some(hash) = target_hash
+            && !hash.trim().is_empty()
+            && hash != "uncommitted"
+        {
+            cmd.arg(hash.trim());
         }
     } else {
         cmd.args(["branch", name]);
-        if let Some(hash) = target_hash {
-            if !hash.trim().is_empty() && hash != "uncommitted" {
-                cmd.arg(hash.trim());
-            }
+        if let Some(hash) = target_hash
+            && !hash.trim().is_empty()
+            && hash != "uncommitted"
+        {
+            cmd.arg(hash.trim());
         }
     }
 
@@ -1192,17 +1197,17 @@ pub fn is_repo_merging(repo_path: &str) -> bool {
         .args(["rev-parse", "--git-dir"])
         .output();
 
-    if let Ok(out) = git_dir_output {
-        if out.status.success() {
-            let git_dir = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            let p = Path::new(repo_path);
-            let merge_head = if Path::new(&git_dir).is_absolute() {
-                PathBuf::from(git_dir).join("MERGE_HEAD")
-            } else {
-                p.join(git_dir).join("MERGE_HEAD")
-            };
-            return merge_head.exists();
-        }
+    if let Ok(out) = git_dir_output
+        && out.status.success()
+    {
+        let git_dir = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        let p = Path::new(repo_path);
+        let merge_head = if Path::new(&git_dir).is_absolute() {
+            PathBuf::from(git_dir).join("MERGE_HEAD")
+        } else {
+            p.join(git_dir).join("MERGE_HEAD")
+        };
+        return merge_head.exists();
     }
 
     Path::new(repo_path).join(".git").join("MERGE_HEAD").exists()
@@ -1259,10 +1264,10 @@ pub fn merge_branch(
         cmd.arg("--no-ff");
     }
 
-    if let Some(msg) = message {
-        if !msg.trim().is_empty() {
-            cmd.args(["-m", msg.trim()]);
-        }
+    if let Some(msg) = message
+        && !msg.trim().is_empty()
+    {
+        cmd.args(["-m", msg.trim()]);
     }
 
     cmd.arg(branch.trim());
@@ -1280,11 +1285,9 @@ pub fn merge_branch(
             if line.contains("CONFLICT (content): Merge conflict in ") {
                 let file = line.replace("CONFLICT (content): Merge conflict in ", "").trim().to_string();
                 conflicts.push(file);
-            } else if line.contains("Merge conflict in ") {
-                if let Some(idx) = line.find("Merge conflict in ") {
-                    let file = line[idx + "Merge conflict in ".len()..].trim().to_string();
-                    conflicts.push(file);
-                }
+            } else if let Some(idx) = line.find("Merge conflict in ") {
+                let file = line[idx + "Merge conflict in ".len()..].trim().to_string();
+                conflicts.push(file);
             }
         }
 
@@ -1292,14 +1295,13 @@ pub fn merge_branch(
         if let Ok(unmerged_output) = create_git_command(repo_path)
             .args(["diff", "--name-only", "--diff-filter=U"])
             .output()
+            && unmerged_output.status.success()
         {
-            if unmerged_output.status.success() {
-                let unmerged_stdout = String::from_utf8_lossy(&unmerged_output.stdout);
-                for line in unmerged_stdout.lines() {
-                    let f = line.trim().to_string();
-                    if !f.is_empty() && !conflicts.contains(&f) {
-                        conflicts.push(f);
-                    }
+            let unmerged_stdout = String::from_utf8_lossy(&unmerged_output.stdout);
+            for line in unmerged_stdout.lines() {
+                let f = line.trim().to_string();
+                if !f.is_empty() && !conflicts.contains(&f) {
+                    conflicts.push(f);
                 }
             }
         }
@@ -1434,10 +1436,10 @@ pub fn stash_save(
     if keep_index {
         cmd.arg("--keep-index");
     }
-    if let Some(msg) = message {
-        if !msg.trim().is_empty() {
-            cmd.args(["-m", msg.trim()]);
-        }
+    if let Some(msg) = message
+        && !msg.trim().is_empty()
+    {
+        cmd.args(["-m", msg.trim()]);
     }
 
     let output = cmd.output().map_err(|e| format!("Failed to save stash: {}", e))?;
@@ -1862,14 +1864,13 @@ fn collect_unmerged_conflicts(repo_path: &str) -> Vec<String> {
     if let Ok(unmerged_output) = create_git_command(repo_path)
         .args(["diff", "--name-only", "--diff-filter=U"])
         .output()
+        && unmerged_output.status.success()
     {
-        if unmerged_output.status.success() {
-            let unmerged_stdout = String::from_utf8_lossy(&unmerged_output.stdout);
-            for line in unmerged_stdout.lines() {
-                let f = line.trim().to_string();
-                if !f.is_empty() && !conflicts.contains(&f) {
-                    conflicts.push(f);
-                }
+        let unmerged_stdout = String::from_utf8_lossy(&unmerged_output.stdout);
+        for line in unmerged_stdout.lines() {
+            let f = line.trim().to_string();
+            if !f.is_empty() && !conflicts.contains(&f) {
+                conflicts.push(f);
             }
         }
     }
@@ -2417,6 +2418,7 @@ fn merge_into_branch(
     Ok(Ok(combined))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn workflow_finish(
     repo_path: &str,
     kind: &str,
@@ -2587,8 +2589,6 @@ pub fn get_prepare_commit_msg_hook(repo_path: &str) -> Result<CommitHookStatus, 
         "github".to_string()
     } else if content.contains("# easy-git-preset: jira") {
         "jira".to_string()
-    } else if managed_by_easygit {
-        "custom".to_string()
     } else {
         "custom".to_string()
     };
@@ -2748,4 +2748,460 @@ pub fn test_prepare_commit_msg_hook(
     }
 
     Ok(resulting_msg)
+}
+
+// ---------------------------------------------------------
+// Repository Creation & Cloning
+// ---------------------------------------------------------
+
+pub fn init_repository(path: &str, initial_branch: Option<&str>) -> Result<String, String> {
+    let target = path.trim();
+    if target.is_empty() {
+        return Err("Repository path cannot be empty.".to_string());
+    }
+
+    fs::create_dir_all(target)
+        .map_err(|e| format!("Failed to create directory '{}': {}", target, e))?;
+
+    let branch = initial_branch
+        .map(|b| b.trim())
+        .filter(|b| !b.is_empty())
+        .unwrap_or("main");
+
+    let mut cmd = create_git_command(target);
+    cmd.args(["init", "-b", branch]);
+    let mut output = cmd
+        .output()
+        .map_err(|e| format!("Failed to initialize Git repository: {}", e))?;
+
+    if !output.status.success() {
+        // Fallback for older Git versions without -b
+        let mut fallback = create_git_command(target);
+        fallback.args(["init"]);
+        output = fallback
+            .output()
+            .map_err(|e| format!("Failed to initialize Git repository: {}", e))?;
+        if !output.status.success() {
+            let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if !err.is_empty() {
+                err
+            } else {
+                "Failed to initialize Git repository.".to_string()
+            });
+        }
+        let _ = create_git_command(target)
+            .args(["symbolic-ref", "HEAD", &format!("refs/heads/{}", branch)])
+            .output();
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    Ok(if stdout.is_empty() {
+        format!("Initialized empty Git repository in '{}'", target)
+    } else {
+        stdout
+    })
+}
+
+pub fn clone_repository(url: &str, dest_path: &str) -> Result<String, String> {
+    let src = url.trim();
+    let dest = dest_path.trim();
+
+    if src.is_empty() {
+        return Err("Repository URL cannot be empty.".to_string());
+    }
+    if dest.is_empty() {
+        return Err("Destination path cannot be empty.".to_string());
+    }
+
+    let dest_p = Path::new(dest);
+    if dest_p.exists() {
+        if !dest_p.is_dir() {
+            return Err(format!("Destination path '{}' is not a directory.", dest));
+        }
+        let mut entries = fs::read_dir(dest_p)
+            .map_err(|e| format!("Failed to inspect destination directory: {}", e))?;
+        if entries.next().is_some() {
+            return Err(
+                "Destination directory is not empty. Please select an empty folder to clone into."
+                    .to_string(),
+            );
+        }
+    }
+
+    if let Some(parent) = dest_p.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create parent directory: {}", e))?;
+    }
+
+    if src.starts_with('-') {
+        return Err("Invalid repository URL.".to_string());
+    }
+
+    let mut cmd = Command::new("git");
+    cmd.args(["clone", "--", src, dest]);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let output = cmd
+        .output()
+        .map_err(|e| format!("Failed to execute git clone: {}", e))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    let combined = format!("{}\n{}", stdout, stderr).trim().to_string();
+
+    if !output.status.success() {
+        return Err(if !combined.is_empty() {
+            combined
+        } else {
+            "Failed to clone repository.".to_string()
+        });
+    }
+
+    Ok(if combined.is_empty() {
+        format!("Cloned '{}' into '{}'", src, dest)
+    } else {
+        combined
+    })
+}
+
+pub fn check_remote_repo_url(url: &str) -> Result<bool, String> {
+    let src = url.trim();
+    if src.is_empty() || src.starts_with('-') {
+        return Ok(false);
+    }
+
+    let mut cmd = Command::new("git");
+    cmd.args(["ls-remote", "--exit-code", "--", src])
+        .env("GIT_TERMINAL_PROMPT", "0");
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let output = cmd
+        .output()
+        .map_err(|e| format!("Failed to check remote URL: {}", e))?;
+
+    // Exit code 0 = valid repo with refs; exit code 2 with empty stderr = valid empty repo;
+    // any other non-zero exit (128, etc.) = invalid/unreachable repo.
+    if output.status.success() {
+        return Ok(true);
+    }
+
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if output.status.code() == Some(2) && stderr.is_empty() {
+        return Ok(true);
+    }
+
+    Err(if !stderr.is_empty() {
+        stderr
+    } else {
+        "Repository not found or inaccessible.".to_string()
+    })
+}
+
+// ---------------------------------------------------------
+// System Utilities (File Explorer, Remote URL, Terminal)
+// ---------------------------------------------------------
+
+pub fn check_git_installed() -> Option<String> {
+    let mut cmd = Command::new("git");
+    cmd.arg("--version");
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let output = cmd.output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+
+    let ver = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if ver.is_empty() {
+        Some("git".to_string())
+    } else {
+        Some(ver)
+    }
+}
+
+pub fn open_in_file_explorer(path: &str) -> Result<(), String> {
+    let target = path.trim();
+    if target.is_empty() || !Path::new(target).exists() {
+        return Err(format!("Path '{}' does not exist.", target));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        Command::new("explorer")
+            .arg(target)
+            .spawn()
+            .map_err(|e| format!("Failed to open File Explorer: {}", e))?;
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(target)
+            .spawn()
+            .map_err(|e| format!("Failed to open Finder: {}", e))?;
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        Command::new("xdg-open")
+            .arg(target)
+            .spawn()
+            .map_err(|e| format!("Failed to open file manager: {}", e))?;
+    }
+
+    Ok(())
+}
+
+fn normalize_remote_url_to_web(raw_url: &str) -> Result<String, String> {
+    let trimmed = raw_url.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Err("Remote URL is empty.".to_string());
+    }
+    if trimmed.chars().any(|c| {
+        c.is_control()
+            || c.is_whitespace()
+            || matches!(c, '"' | '\'' | '&' | '|' | ';' | '<' | '>' | '^' | '`' | '$' | '(' | ')')
+    }) {
+        return Err("Remote URL contains invalid characters.".to_string());
+    }
+
+    let mut web_url = if let Some((scheme, rest)) = trimmed.split_once("://")
+        && (scheme == "http" || scheme == "https")
+    {
+        // Strip optional credentials (e.g. https://user@bitbucket.org/org/repo.git)
+        let cleaned_rest = if let Some(slash_idx) = rest.find('/') {
+            let (authority, path_part) = rest.split_at(slash_idx);
+            let clean_auth = authority
+                .rsplit_once('@')
+                .map(|(_, host)| host)
+                .unwrap_or(authority);
+            format!("{}{}", clean_auth, path_part)
+        } else {
+            rest.rsplit_once('@')
+                .map(|(_, host)| host)
+                .unwrap_or(rest)
+                .to_string()
+        };
+        format!("{}://{}", scheme, cleaned_rest)
+    } else if let Some(rest) = trimmed.strip_prefix("ssh://") {
+        let cleaned = rest
+            .split_once('/')
+            .map(|(authority, path_part)| {
+                let without_user = authority
+                    .rsplit_once('@')
+                    .map(|(_, h)| h)
+                    .unwrap_or(authority);
+                let host_only = without_user
+                    .split_once(':')
+                    .map(|(h, _)| h)
+                    .unwrap_or(without_user);
+                format!("{}/{}", host_only, path_part)
+            })
+            .unwrap_or_else(|| rest.to_string());
+        format!("https://{}", cleaned)
+    } else if let Some(rest) = trimmed.strip_prefix("git://") {
+        format!("https://{}", rest)
+    } else if let Some((left, path_part)) = trimmed.split_once(':') {
+        // SCP-like SSH syntax: git@github.com:org/repo.git, git@gitlab.com:group/sub/repo.git, git@bitbucket.org:ws/repo.git
+        let host = left.rsplit_once('@').map(|(_, h)| h).unwrap_or(left);
+        format!("https://{}/{}", host, path_part.trim_start_matches('/'))
+    } else {
+        return Err(format!("Unsupported remote URL format: '{}'", trimmed));
+    };
+
+    if let Some(stripped) = web_url.strip_suffix(".git") {
+        web_url = stripped.to_string();
+    }
+
+    if !web_url.starts_with("http://") && !web_url.starts_with("https://") {
+        return Err(format!("Could not convert remote URL to a web URL: '{}'", trimmed));
+    }
+
+    Ok(web_url)
+}
+
+pub fn open_remote_url(raw_url: &str) -> Result<(), String> {
+    let web_url = normalize_remote_url_to_web(raw_url)?;
+
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = Command::new("rundll32");
+        cmd.args(["url.dll,FileProtocolHandler", &web_url]);
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd.spawn()
+            .map_err(|e| format!("Failed to open browser: {}", e))?;
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(&web_url)
+            .spawn()
+            .map_err(|e| format!("Failed to open browser: {}", e))?;
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        Command::new("xdg-open")
+            .arg(&web_url)
+            .spawn()
+            .map_err(|e| format!("Failed to open browser: {}", e))?;
+    }
+
+    Ok(())
+}
+
+pub fn open_in_terminal(path: &str) -> Result<(), String> {
+    let target = path.trim();
+    if target.is_empty() || !Path::new(target).exists() {
+        return Err(format!("Path '{}' does not exist.", target));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        // 1. Priority: Git Bash
+        let git_bash_candidates = [
+            "C:\\Program Files\\Git\\git-bash.exe",
+            "C:\\Program Files (x86)\\Git\\git-bash.exe",
+            "git-bash.exe",
+        ];
+
+        for candidate in git_bash_candidates {
+            let is_path_candidate = candidate.contains('\\');
+            if is_path_candidate && !Path::new(candidate).exists() {
+                continue;
+            }
+            if Command::new(candidate)
+                .arg(format!("--cd={}", target))
+                .spawn()
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+
+        // 2. Fallback: PowerShell (pwsh / powershell) — direct spawn without cmd.exe
+        for ps_bin in ["pwsh.exe", "powershell.exe"] {
+            if Command::new(ps_bin)
+                .arg("-NoExit")
+                .current_dir(target)
+                .creation_flags(CREATE_NEW_CONSOLE)
+                .spawn()
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+
+        // 3. Fallback: WSL — direct spawn without cmd.exe
+        if Command::new("wsl.exe")
+            .args(["--cd", target])
+            .creation_flags(CREATE_NEW_CONSOLE)
+            .spawn()
+            .is_ok()
+        {
+            return Ok(());
+        }
+
+        Err("Could not launch Git Bash, PowerShell, or WSL.".to_string())
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .args(["-a", "Terminal", target])
+            .spawn()
+            .map_err(|e| format!("Failed to open Terminal: {}", e))?;
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let candidates: &[(&str, Vec<String>)] = &[
+            ("x-terminal-emulator", vec![]),
+            ("gnome-terminal", vec![format!("--working-directory={}", target)]),
+            ("konsole", vec!["--workdir".to_string(), target.to_string()]),
+            ("xfce4-terminal", vec![format!("--working-directory={}", target)]),
+            ("kitty", vec!["--directory".to_string(), target.to_string()]),
+            ("alacritty", vec!["--working-directory".to_string(), target.to_string()]),
+            ("xterm", vec![]),
+        ];
+
+        for (bin, args) in candidates {
+            let mut cmd = Command::new(bin);
+            cmd.current_dir(target);
+            if !args.is_empty() {
+                cmd.args(args);
+            }
+            if cmd.spawn().is_ok() {
+                return Ok(());
+            }
+        }
+
+        Err("No supported terminal emulator found on Linux.".to_string())
+    }
+}
+
+// ---------------------------------------------------------
+// Repository Identity (user.name / user.email)
+// ---------------------------------------------------------
+
+fn get_global_git_config_value(repo_path: &str, key: &str) -> Option<String> {
+    let output = create_git_command(repo_path)
+        .args(["config", "--global", "--get", key])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let val = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if val.is_empty() { None } else { Some(val) }
+}
+
+pub fn get_repo_identity(repo_path: &str) -> Result<RepoIdentity, String> {
+    if !is_git_repo(repo_path) {
+        return Err(format!("'{}' is not a Git repository", repo_path));
+    }
+
+    Ok(RepoIdentity {
+        local_name: get_git_config_value(repo_path, "user.name"),
+        local_email: get_git_config_value(repo_path, "user.email"),
+        global_name: get_global_git_config_value(repo_path, "user.name"),
+        global_email: get_global_git_config_value(repo_path, "user.email"),
+    })
+}
+
+pub fn set_repo_identity(
+    repo_path: &str,
+    name: Option<&str>,
+    email: Option<&str>,
+) -> Result<RepoIdentity, String> {
+    if !is_git_repo(repo_path) {
+        return Err(format!("'{}' is not a Git repository", repo_path));
+    }
+
+    match name.map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        Some(val) => set_git_config_value(repo_path, "user.name", val)?,
+        None => {
+            let _ = create_git_command(repo_path)
+                .args(["config", "--local", "--unset", "user.name"])
+                .output();
+        }
+    }
+
+    match email.map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        Some(val) => set_git_config_value(repo_path, "user.email", val)?,
+        None => {
+            let _ = create_git_command(repo_path)
+                .args(["config", "--local", "--unset", "user.email"])
+                .output();
+        }
+    }
+
+    get_repo_identity(repo_path)
 }

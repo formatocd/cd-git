@@ -1,5 +1,12 @@
-import React, { useState } from "react";
-import { RemoteInfo, addRemote, removeRemote, updateRemoteUrl, fetchRemote } from "../api/git";
+import React, { useState, useRef } from "react";
+import {
+  RemoteInfo,
+  addRemote,
+  removeRemote,
+  updateRemoteUrl,
+  fetchRemote,
+  checkRemoteRepoUrl,
+} from "../api/git";
 import { Server, Plus, Trash2, Pencil, X, AlertCircle, RefreshCw, CheckCircle2 } from "./Icons";
 import { ask } from "@tauri-apps/plugin-dialog";
 
@@ -21,12 +28,22 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
   // Add Remote Form State
   const [newName, setNewName] = useState("");
   const [newUrl, setNewUrl] = useState("");
+  const [newUrlStatus, setNewUrlStatus] = useState<
+    "idle" | "checking" | "valid" | "invalid"
+  >("idle");
+  const [newUrlError, setNewUrlError] = useState<string | null>(null);
+  const lastCheckedNewUrlRef = useRef<string>("");
   const [fetchImmediately, setFetchImmediately] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
 
   // Edit Remote URL State
   const [editingRemote, setEditingRemote] = useState<string | null>(null);
   const [editingUrl, setEditingUrl] = useState("");
+  const [editUrlStatus, setEditUrlStatus] = useState<
+    "idle" | "checking" | "valid" | "invalid"
+  >("idle");
+  const [editUrlError, setEditUrlError] = useState<string | null>(null);
+  const lastCheckedEditUrlRef = useRef<string>("");
   const [isUpdating, setIsUpdating] = useState(false);
 
   // Per-remote action loading state
@@ -37,6 +54,66 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   if (!isOpen) return null;
+
+  const validateNewUrl = async (rawUrl: string): Promise<boolean> => {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) {
+      setNewUrlStatus("idle");
+      setNewUrlError(null);
+      lastCheckedNewUrlRef.current = "";
+      return false;
+    }
+    if (trimmed === lastCheckedNewUrlRef.current && newUrlStatus === "valid") {
+      return true;
+    }
+
+    lastCheckedNewUrlRef.current = trimmed;
+    setNewUrlStatus("checking");
+    setNewUrlError(null);
+    try {
+      const ok = await checkRemoteRepoUrl(trimmed);
+      if (lastCheckedNewUrlRef.current === trimmed) {
+        setNewUrlStatus(ok ? "valid" : "invalid");
+      }
+      return ok;
+    } catch (err: unknown) {
+      if (lastCheckedNewUrlRef.current === trimmed) {
+        setNewUrlStatus("invalid");
+        setNewUrlError(typeof err === "string" ? err : String(err));
+      }
+      return false;
+    }
+  };
+
+  const validateEditUrl = async (rawUrl: string): Promise<boolean> => {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) {
+      setEditUrlStatus("idle");
+      setEditUrlError(null);
+      lastCheckedEditUrlRef.current = "";
+      return false;
+    }
+    if (trimmed === lastCheckedEditUrlRef.current && editUrlStatus === "valid") {
+      return true;
+    }
+
+    lastCheckedEditUrlRef.current = trimmed;
+    setEditUrlStatus("checking");
+    setEditUrlError(null);
+    try {
+      const ok = await checkRemoteRepoUrl(trimmed);
+      if (lastCheckedEditUrlRef.current === trimmed) {
+        setEditUrlStatus(ok ? "valid" : "invalid");
+      }
+      return ok;
+    } catch (err: unknown) {
+      if (lastCheckedEditUrlRef.current === trimmed) {
+        setEditUrlStatus("invalid");
+        setEditUrlError(typeof err === "string" ? err : String(err));
+      }
+      return false;
+    }
+  };
 
   const handleAddRemote = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,6 +136,10 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
       setError(`A remote named '${name}' already exists.`);
       return;
     }
+    if (newUrlStatus !== "valid") {
+      const ok = await validateNewUrl(url);
+      if (!ok) return;
+    }
 
     setIsAdding(true);
     setError(null);
@@ -75,6 +156,9 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
       }
       setNewName("");
       setNewUrl("");
+      setNewUrlStatus("idle");
+      setNewUrlError(null);
+      lastCheckedNewUrlRef.current = "";
       setSuccessMsg(`Remote '${name}' added successfully.`);
       onRefresh();
     } catch (err: unknown) {
@@ -87,6 +171,9 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
   const handleStartEdit = (remote: RemoteInfo) => {
     setEditingRemote(remote.name);
     setEditingUrl(remote.url || "");
+    setEditUrlStatus("idle");
+    setEditUrlError(null);
+    lastCheckedEditUrlRef.current = "";
     setError(null);
     setSuccessMsg(null);
   };
@@ -97,6 +184,10 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
       setError("Remote URL cannot be empty.");
       return;
     }
+    if (editUrlStatus !== "valid") {
+      const ok = await validateEditUrl(url);
+      if (!ok) return;
+    }
 
     setIsUpdating(true);
     setError(null);
@@ -105,6 +196,9 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
     try {
       await updateRemoteUrl(repoPath, name, url);
       setEditingRemote(null);
+      setEditUrlStatus("idle");
+      setEditUrlError(null);
+      lastCheckedEditUrlRef.current = "";
       setSuccessMsg(`Remote '${name}' URL updated successfully.`);
       onRefresh();
     } catch (err: unknown) {
@@ -258,31 +352,71 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
 
                       {/* URL Display or Inline Edit */}
                       {isEditing ? (
-                        <div className="flex items-center space-x-2 pt-1 border-t border-zinc-800/80">
-                          <input
-                            type="text"
-                            value={editingUrl}
-                            onChange={(e) => setEditingUrl(e.target.value)}
-                            disabled={isUpdating}
-                            placeholder="Remote URL (e.g. https://... or git@...)"
-                            className="flex-1 bg-[#121214] border border-zinc-700 rounded px-2.5 py-1 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-sky-500"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => handleSaveEdit(r.name)}
-                            disabled={isUpdating}
-                            className="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-medium text-xs transition cursor-pointer"
-                          >
-                            {isUpdating ? "Saving..." : "Save"}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingRemote(null)}
-                            disabled={isUpdating}
-                            className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs transition cursor-pointer"
-                          >
-                            Cancel
-                          </button>
+                        <div className="space-y-1.5 pt-1 border-t border-zinc-800/80">
+                          <div className="flex items-center space-x-2">
+                            <input
+                              type="text"
+                              value={editingUrl}
+                              onChange={(e) => {
+                                setEditingUrl(e.target.value);
+                                setEditUrlStatus("idle");
+                                setEditUrlError(null);
+                                lastCheckedEditUrlRef.current = "";
+                              }}
+                              onBlur={(e) => validateEditUrl(e.target.value)}
+                              disabled={isUpdating}
+                              placeholder="Remote URL (e.g. https://... or git@...)"
+                              className="flex-1 bg-[#121214] border border-zinc-700 rounded px-2.5 py-1 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-sky-500"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEdit(r.name)}
+                              disabled={
+                                isUpdating ||
+                                !editingUrl.trim() ||
+                                editUrlStatus !== "valid"
+                              }
+                              className="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 disabled:bg-sky-900/40 disabled:text-zinc-500 text-white font-medium text-xs transition cursor-pointer"
+                            >
+                              {isUpdating ? "Saving..." : "Save"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingRemote(null);
+                                setEditUrlStatus("idle");
+                                setEditUrlError(null);
+                                lastCheckedEditUrlRef.current = "";
+                              }}
+                              disabled={isUpdating}
+                              className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs transition cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                          {editUrlStatus === "checking" && (
+                            <div className="flex items-center space-x-1.5 text-[11px] text-zinc-400">
+                              <RefreshCw size={11} className="animate-spin text-sky-400" />
+                              <span>Verifying remote Git repository...</span>
+                            </div>
+                          )}
+                          {editUrlStatus === "valid" && (
+                            <div className="flex items-center space-x-1.5 text-[11px] text-emerald-400">
+                              <CheckCircle2 size={11} />
+                              <span>Valid Git repository.</span>
+                            </div>
+                          )}
+                          {editUrlStatus === "invalid" && (
+                            <div
+                              className="flex items-center space-x-1.5 text-[11px] text-red-400"
+                              title={editUrlError || undefined}
+                            >
+                              <AlertCircle size={11} className="shrink-0" />
+                              <span>
+                                No valid Git repository detected at this URL.
+                              </span>
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <div className="text-zinc-400 font-mono text-[11px] truncate select-all">
@@ -326,13 +460,43 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
                   <input
                     type="text"
                     value={newUrl}
-                    onChange={(e) => setNewUrl(e.target.value)}
+                    onChange={(e) => {
+                      setNewUrl(e.target.value);
+                      setNewUrlStatus("idle");
+                      setNewUrlError(null);
+                      lastCheckedNewUrlRef.current = "";
+                    }}
+                    onBlur={(e) => validateNewUrl(e.target.value)}
                     disabled={isAdding}
                     placeholder="https://github.com/user/repo.git or git@github.com:user/repo.git"
                     className="w-full bg-[#121214] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-sky-500"
                   />
                 </div>
               </div>
+
+              {newUrlStatus === "checking" && (
+                <div className="flex items-center space-x-1.5 text-[11px] text-zinc-400">
+                  <RefreshCw size={11} className="animate-spin text-sky-400" />
+                  <span>Verifying remote Git repository...</span>
+                </div>
+              )}
+              {newUrlStatus === "valid" && (
+                <div className="flex items-center space-x-1.5 text-[11px] text-emerald-400">
+                  <CheckCircle2 size={11} />
+                  <span>Valid Git repository.</span>
+                </div>
+              )}
+              {newUrlStatus === "invalid" && (
+                <div
+                  className="flex items-center space-x-1.5 text-[11px] text-red-400"
+                  title={newUrlError || undefined}
+                >
+                  <AlertCircle size={11} className="shrink-0" />
+                  <span>
+                    No valid Git repository detected at this URL.
+                  </span>
+                </div>
+              )}
 
               <div className="flex items-center justify-between pt-1">
                 <label className="flex items-center space-x-2 text-zinc-300 cursor-pointer select-none">
@@ -348,7 +512,12 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
 
                 <button
                   type="submit"
-                  disabled={isAdding || !newName.trim() || !newUrl.trim()}
+                  disabled={
+                    isAdding ||
+                    !newName.trim() ||
+                    !newUrl.trim() ||
+                    newUrlStatus !== "valid"
+                  }
                   className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded bg-sky-600 hover:bg-sky-500 disabled:bg-sky-900/40 disabled:text-zinc-500 text-white font-semibold transition cursor-pointer shadow"
                 >
                   {isAdding ? (

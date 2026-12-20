@@ -32,7 +32,7 @@ export const ErrorModal: React.FC<ErrorModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
       <div
-        className="w-full max-w-md bg-[#1f1f23] border border-rose-900/70 rounded-lg shadow-2xl overflow-hidden flex flex-col text-xs text-zinc-200"
+        className="w-[90vw] max-w-5xl bg-[#1f1f23] border border-rose-900/70 rounded-lg shadow-2xl overflow-hidden flex flex-col text-xs text-zinc-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -51,7 +51,7 @@ export const ErrorModal: React.FC<ErrorModalProps> = ({
 
         {/* Body */}
         <div className="p-4 space-y-3">
-          <div className="bg-[#141416] border border-rose-950 rounded p-3 text-rose-200/90 text-xs font-mono whitespace-pre-wrap leading-relaxed max-h-60 overflow-y-auto select-text shadow-inner">
+          <div className="bg-[#141416] border border-rose-950 rounded p-3 text-rose-200/90 text-xs font-mono whitespace-pre-wrap leading-relaxed max-h-[60vh] overflow-y-auto select-text shadow-inner">
             {message}
           </div>
         </div>

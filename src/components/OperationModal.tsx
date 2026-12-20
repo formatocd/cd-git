@@ -37,8 +37,10 @@ export const OperationModal: React.FC<OperationModalProps> = ({
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 backdrop-blur-xs p-4">
       <div
-        className={`w-full max-w-md bg-[#1f1f23] rounded-lg shadow-2xl overflow-hidden flex flex-col text-xs text-zinc-200 border ${
-          isRunning ? "border-sky-700/70" : "border-emerald-700/70"
+        className={`w-full bg-[#1f1f23] rounded-lg shadow-2xl overflow-hidden flex flex-col text-xs text-zinc-200 border ${
+          isRunning
+            ? "max-w-md border-sky-700/70"
+            : "w-[90vw] max-w-5xl border-emerald-700/70"
         }`}
         onClick={(e) => e.stopPropagation()}
       >
@@ -80,7 +82,7 @@ export const OperationModal: React.FC<OperationModalProps> = ({
           </p>
 
           {!isRunning && state.output && state.output.trim() && (
-            <div className="bg-[#141416] border border-zinc-800 rounded p-3 text-zinc-300 text-[11px] font-mono whitespace-pre-wrap leading-relaxed max-h-56 overflow-y-auto select-text shadow-inner">
+            <div className="bg-[#141416] border border-zinc-800 rounded p-3 text-zinc-300 text-[11px] font-mono whitespace-pre-wrap leading-relaxed max-h-[60vh] overflow-y-auto select-text shadow-inner">
               {state.output.trim()}
             </div>
           )}

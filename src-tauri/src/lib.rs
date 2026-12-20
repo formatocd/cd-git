@@ -4,7 +4,7 @@ mod models;
 
 use models::{
     AheadBehind, Branch, Commit, CommitHookStatus, CommitWithGraph, FileChange, MergeResult,
-    RemoteInfo, RepoSummary, StashEntry, TagInfo, WorkflowConfig, WorkingTreeStatus,
+    RemoteInfo, RepoIdentity, RepoSummary, StashEntry, TagInfo, WorkflowConfig, WorkingTreeStatus,
 };
 
 #[tauri::command]
@@ -357,6 +357,7 @@ fn workflow_start(path: String, kind: String, name: String) -> Result<String, St
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 fn workflow_finish(
     path: String,
     kind: String,
@@ -405,6 +406,55 @@ fn test_prepare_commit_msg_hook(
     sample_branch: Option<String>,
 ) -> Result<String, String> {
     git::test_prepare_commit_msg_hook(&path, &content, &sample_message, sample_branch.as_deref())
+}
+
+#[tauri::command]
+fn init_repository(path: String, initial_branch: Option<String>) -> Result<String, String> {
+    git::init_repository(&path, initial_branch.as_deref())
+}
+
+#[tauri::command]
+fn clone_repository(url: String, dest_path: String) -> Result<String, String> {
+    git::clone_repository(&url, &dest_path)
+}
+
+#[tauri::command]
+fn check_remote_repo_url(url: String) -> Result<bool, String> {
+    git::check_remote_repo_url(&url)
+}
+
+#[tauri::command]
+fn check_git_installed() -> Option<String> {
+    git::check_git_installed()
+}
+
+#[tauri::command]
+fn open_in_file_explorer(path: String) -> Result<(), String> {
+    git::open_in_file_explorer(&path)
+}
+
+#[tauri::command]
+fn open_remote_url(url: String) -> Result<(), String> {
+    git::open_remote_url(&url)
+}
+
+#[tauri::command]
+fn open_in_terminal(path: String) -> Result<(), String> {
+    git::open_in_terminal(&path)
+}
+
+#[tauri::command]
+fn get_repo_identity(path: String) -> Result<RepoIdentity, String> {
+    git::get_repo_identity(&path)
+}
+
+#[tauri::command]
+fn set_repo_identity(
+    path: String,
+    name: Option<String>,
+    email: Option<String>,
+) -> Result<RepoIdentity, String> {
+    git::set_repo_identity(&path, name.as_deref(), email.as_deref())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -475,7 +525,16 @@ pub fn run() {
             get_prepare_commit_msg_hook,
             install_prepare_commit_msg_hook,
             remove_prepare_commit_msg_hook,
-            test_prepare_commit_msg_hook
+            test_prepare_commit_msg_hook,
+            init_repository,
+            clone_repository,
+            check_remote_repo_url,
+            check_git_installed,
+            open_in_file_explorer,
+            open_remote_url,
+            open_in_terminal,
+            get_repo_identity,
+            set_repo_identity
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

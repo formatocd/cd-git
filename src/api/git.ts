@@ -122,6 +122,13 @@ export interface CommitHookStatus {
   content: string;
 }
 
+export interface RepoIdentity {
+  local_name: string | null;
+  local_email: string | null;
+  global_name: string | null;
+  global_email: string | null;
+}
+
 export async function isGitRepo(path: string): Promise<boolean> {
   return invoke<boolean>("is_git_repo", { path });
 }
@@ -567,5 +574,58 @@ export async function testPrepareCommitMsgHook(
     content,
     sampleMessage,
     sampleBranch: sampleBranch || null,
+  });
+}
+
+export async function initRepository(
+  path: string,
+  initialBranch?: string,
+): Promise<string> {
+  return invoke<string>("init_repository", {
+    path,
+    initialBranch: initialBranch || null,
+  });
+}
+
+export async function cloneRepository(
+  url: string,
+  destPath: string,
+): Promise<string> {
+  return invoke<string>("clone_repository", { url, destPath });
+}
+
+export async function checkRemoteRepoUrl(url: string): Promise<boolean> {
+  return invoke<boolean>("check_remote_repo_url", { url });
+}
+
+export async function checkGitInstalled(): Promise<string | null> {
+  return invoke<string | null>("check_git_installed");
+}
+
+export async function openInFileExplorer(path: string): Promise<void> {
+  return invoke<void>("open_in_file_explorer", { path });
+}
+
+export async function openRemoteUrl(url: string): Promise<void> {
+  return invoke<void>("open_remote_url", { url });
+}
+
+export async function openInTerminal(path: string): Promise<void> {
+  return invoke<void>("open_in_terminal", { path });
+}
+
+export async function getRepoIdentity(path: string): Promise<RepoIdentity> {
+  return invoke<RepoIdentity>("get_repo_identity", { path });
+}
+
+export async function setRepoIdentity(
+  path: string,
+  name?: string | null,
+  email?: string | null,
+): Promise<RepoIdentity> {
+  return invoke<RepoIdentity>("set_repo_identity", {
+    path,
+    name: name || null,
+    email: email || null,
   });
 }

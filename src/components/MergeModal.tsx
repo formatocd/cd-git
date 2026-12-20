@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Branch, mergeBranch, MergeResult } from "../api/git";
-import { GitPullRequest, GitBranch, Cloud, X, AlertCircle, RefreshCw } from "./Icons";
+import { GitPullRequest, GitBranch, X, AlertCircle, RefreshCw } from "./Icons";
 
 interface MergeModalProps {
   isOpen: boolean;

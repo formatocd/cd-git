@@ -129,3 +129,11 @@ pub struct CommitHookStatus {
     pub preset: String,
     pub content: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RepoIdentity {
+    pub local_name: Option<String>,
+    pub local_email: Option<String>,
+    pub global_name: Option<String>,
+    pub global_email: Option<String>,
+}

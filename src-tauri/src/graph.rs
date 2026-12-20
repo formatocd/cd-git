@@ -16,13 +16,12 @@ pub fn compute_graph(commits: Vec<Commit>) -> Vec<CommitWithGraph> {
         let node_col = if let Some(idx) = active_lanes.iter().position(|l| l.as_deref() == Some(&commit.hash)) {
             idx
         } else {
-            let col = active_lanes.iter().position(|l| l.is_none()).unwrap_or_else(|| {
+            active_lanes.iter().position(|l| l.is_none()).unwrap_or_else(|| {
                 active_lanes.push(None);
                 lane_colors.push(next_color % NUM_COLORS);
                 next_color += 1;
                 active_lanes.len() - 1
-            });
-            col
+            })
         };
 
         let node_color = lane_colors[node_col];
