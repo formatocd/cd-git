@@ -7,6 +7,7 @@ import packageJson from "../../package.json";
 interface AboutModalProps {
   isOpen: boolean;
   onClose: () => void;
+  gitVersion?: string | null;
 }
 
 const REPO_URL = "https://github.com/formatocd/cd-git";
@@ -20,7 +21,11 @@ const TECHNOLOGIES = [
   "Vite",
 ];
 
-export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
+export const AboutModal: React.FC<AboutModalProps> = ({
+  isOpen,
+  onClose,
+  gitVersion,
+}) => {
   const [version, setVersion] = useState<string>(packageJson.version || "0.1.0");
 
   useEffect(() => {
@@ -115,6 +120,14 @@ export const AboutModal: React.FC<AboutModalProps> = ({ isOpen, onClose }) => {
               <span className="text-zinc-400">License</span>
               <span className="font-mono text-zinc-100">MIT</span>
             </div>
+            {gitVersion && (
+              <div className="flex items-center justify-between px-3 py-2">
+                <span className="text-zinc-400">Git</span>
+                <span className="font-mono text-[11px] text-zinc-100">
+                  {gitVersion.replace(/^git version\s+/i, "")}
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between px-3 py-2 gap-3">
               <span className="text-zinc-400 shrink-0">Repository</span>
               <button

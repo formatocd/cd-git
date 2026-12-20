@@ -598,6 +598,10 @@ export async function checkRemoteRepoUrl(url: string): Promise<boolean> {
   return invoke<boolean>("check_remote_repo_url", { url });
 }
 
+export async function checkGitInstalled(): Promise<string | null> {
+  return invoke<string | null>("check_git_installed");
+}
+
 export async function openInFileExplorer(path: string): Promise<void> {
   return invoke<void>("open_in_file_explorer", { path });
 }

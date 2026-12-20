@@ -33,6 +33,7 @@ import {
   workflowFinish,
   initRepository,
   cloneRepository,
+  checkGitInstalled,
   openInFileExplorer,
   openRemoteUrl,
   openInTerminal,
@@ -104,6 +105,7 @@ import {
   Moon,
   Monitor,
   Info,
+  ExternalLink,
 } from "./components/Icons";
 import "./App.css";
 
@@ -183,6 +185,10 @@ function App() {
 
   const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const [gitAvailable, setGitAvailable] = useState<boolean | null>(null);
+  const [gitVersion, setGitVersion] = useState<string | null>(null);
+  const [checkingGit, setCheckingGit] = useState(false);
+  const gitAvailableRef = useRef<boolean | null>(null);
 
   useEffect(() => {
     if (!isThemeMenuOpen) return;
@@ -752,8 +758,7 @@ function App() {
     };
   }, [selectedStash?.reference, selectedStash?.hash, selectedStashFile?.path, repoPath]);
 
-  // Load saved/default repository initially & validate known repos
-  useEffect(() => {
+  const initializeSavedRepositories = useCallback(() => {
     const savedActive = localStorage.getItem(STORAGE_ACTIVE_KEY);
     const savedTabs = readJsonStorage<OpenRepoTab[]>(STORAGE_TABS_KEY, []);
     const savedRecent = readJsonStorage<RecentRepo[]>(STORAGE_RECENT_KEY, []);
@@ -767,6 +772,42 @@ function App() {
     loadRepository(initialPath, { switchEvenIfInvalid: true }).then((ok) => {
       if (!ok && savedTabs.length === 0 && initialPath !== DEFAULT_REPO_PATH) {
         loadRepository(DEFAULT_REPO_PATH);
+      }
+    });
+  }, []);
+
+  const verifyGitAvailability = useCallback(async (): Promise<boolean> => {
+    setCheckingGit(true);
+    try {
+      const version = await checkGitInstalled();
+      const wasUnavailable = gitAvailableRef.current === false;
+      const available = version !== null;
+      gitAvailableRef.current = available;
+      setGitAvailable(available);
+      setGitVersion(version);
+      if (available && wasUnavailable) {
+        if (activeRepoPathRef.current) {
+          loadRepository(activeRepoPathRef.current, { switchEvenIfInvalid: true });
+        } else {
+          initializeSavedRepositories();
+        }
+      }
+      return available;
+    } catch {
+      gitAvailableRef.current = false;
+      setGitAvailable(false);
+      setGitVersion(null);
+      return false;
+    } finally {
+      setCheckingGit(false);
+    }
+  }, [initializeSavedRepositories]);
+
+  // Verify Git is installed on startup before loading repositories
+  useEffect(() => {
+    verifyGitAvailability().then((available) => {
+      if (available) {
+        initializeSavedRepositories();
       }
     });
   }, []);
@@ -852,17 +893,22 @@ function App() {
     return promise;
   }, [repoPath]);
 
-  // Auto-refresh when window regains focus or becomes visible
+  // Auto-refresh & re-check Git availability when window regains focus or becomes visible
   useEffect(() => {
-    if (!repoPath) return;
+    const handleCheckAndRefresh = async () => {
+      const available = await verifyGitAvailability();
+      if (available && activeRepoPathRef.current) {
+        refreshAll();
+      }
+    };
 
     const handleFocus = () => {
-      refreshAll();
+      handleCheckAndRefresh();
     };
 
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
-        refreshAll();
+        handleCheckAndRefresh();
       }
     };
 
@@ -873,7 +919,7 @@ function App() {
       window.removeEventListener("focus", handleFocus);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [repoPath, refreshAll]);
+  }, [repoPath, refreshAll, verifyGitAvailability]);
 
   // When a commit finishes in WorkingCopyView, reload repo and show the graph
   const handleCommitSuccess = () => {
@@ -3016,7 +3062,51 @@ function App() {
       <AboutModal
         isOpen={isAboutOpen}
         onClose={() => setIsAboutOpen(false)}
+        gitVersion={gitVersion}
       />
+
+      {/* GIT NOT INSTALLED BLOCKING OVERLAY */}
+      {gitAvailable === false && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-6">
+          <div className="w-full max-w-md bg-[#1f1f23] border border-amber-700/70 rounded-lg shadow-2xl overflow-hidden text-xs text-zinc-200">
+            <div className="flex items-center space-x-2.5 px-4 py-3 bg-[#27272b] border-b border-zinc-700/80">
+              <AlertTriangle size={18} className="text-amber-400 shrink-0" />
+              <h2 className="text-sm font-semibold text-zinc-100">Git Not Found</h2>
+            </div>
+            <div className="p-5 space-y-3 leading-relaxed">
+              <p className="text-zinc-200">
+                <strong>CD Git</strong> requires Git to be installed and available in your system <code className="px-1 py-0.5 rounded bg-zinc-800 font-mono text-[11px]">PATH</code>.
+              </p>
+              <p className="text-zinc-400 text-[11px]">
+                Please install Git and restart CD Git (or click <strong>Check Again</strong> once installed).
+              </p>
+            </div>
+            <div className="flex items-center justify-end space-x-2 px-4 py-3 bg-[#242428] border-t border-zinc-800">
+              <button
+                type="button"
+                disabled={checkingGit}
+                onClick={() => verifyGitAvailability()}
+                className="flex items-center space-x-1.5 px-3 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-200 font-medium transition cursor-pointer"
+              >
+                <RefreshCw size={13} className={checkingGit ? "animate-spin" : ""} />
+                <span>{checkingGit ? "Checking..." : "Check Again"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  openRemoteUrl("https://git-scm.com/downloads").catch(() => {
+                    window.open("https://git-scm.com/downloads", "_blank", "noopener,noreferrer");
+                  });
+                }}
+                className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold transition cursor-pointer shadow"
+              >
+                <span>Download Git</span>
+                <ExternalLink size={12} />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {errorModal && (
         <ErrorModal

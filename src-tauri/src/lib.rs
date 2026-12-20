@@ -423,6 +423,11 @@ fn check_remote_repo_url(url: String) -> Result<bool, String> {
 }
 
 #[tauri::command]
+fn check_git_installed() -> Option<String> {
+    git::check_git_installed()
+}
+
+#[tauri::command]
 fn open_in_file_explorer(path: String) -> Result<(), String> {
     git::open_in_file_explorer(&path)
 }
@@ -523,6 +528,7 @@ pub fn run() {
             init_repository,
             clone_repository,
             check_remote_repo_url,
+            check_git_installed,
             open_in_file_explorer,
             open_remote_url,
             open_in_terminal,

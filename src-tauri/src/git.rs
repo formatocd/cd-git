@@ -2902,6 +2902,25 @@ pub fn check_remote_repo_url(url: &str) -> Result<bool, String> {
 // System Utilities (File Explorer, Remote URL, Terminal)
 // ---------------------------------------------------------
 
+pub fn check_git_installed() -> Option<String> {
+    let mut cmd = Command::new("git");
+    cmd.arg("--version");
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+
+    let output = cmd.output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+
+    let ver = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if ver.is_empty() {
+        Some("git".to_string())
+    } else {
+        Some(ver)
+    }
+}
+
 pub fn open_in_file_explorer(path: &str) -> Result<(), String> {
     let target = path.trim();
     if target.is_empty() || !Path::new(target).exists() {
