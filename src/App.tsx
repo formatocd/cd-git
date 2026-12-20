@@ -70,6 +70,7 @@ import { WorkflowModal } from "./components/WorkflowModal";
 import { HooksModal } from "./components/HooksModal";
 import { NewTabModal } from "./components/NewTabModal";
 import { RepoSettingsModal } from "./components/RepoSettingsModal";
+import { AboutModal } from "./components/AboutModal";
 import {
   Folder,
   FolderOpen,
@@ -99,6 +100,10 @@ import {
   Hash,
   Terminal,
   Settings,
+  Sun,
+  Moon,
+  Monitor,
+  Info,
 } from "./components/Icons";
 import "./App.css";
 
@@ -113,9 +118,12 @@ interface RecentRepo {
   lastOpened: number;
 }
 
+type ThemeMode = "dark" | "light" | "system";
+
 const STORAGE_TABS_KEY = "easygit.openTabs";
 const STORAGE_ACTIVE_KEY = "easygit.activeRepoPath";
 const STORAGE_RECENT_KEY = "easygit.recentRepos";
+const STORAGE_THEME_KEY = "cdgit.theme";
 const DEFAULT_REPO_PATH = "D:\\Usuarios\\Carlos\\Proyectos\\Rust\\git_client";
 
 function getRepoFolderName(repoPath: string): string {
@@ -135,6 +143,61 @@ function readJsonStorage<T>(key: string, fallback: T): T {
 }
 
 function App() {
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_THEME_KEY);
+      if (saved === "dark" || saved === "light" || saved === "system") {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return "dark";
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_THEME_KEY, themeMode);
+    } catch {
+      // ignore storage errors
+    }
+
+    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const applyTheme = () => {
+      const resolved =
+        themeMode === "system"
+          ? mediaQuery.matches
+            ? "dark"
+            : "light"
+          : themeMode;
+      document.documentElement.dataset.theme = resolved;
+    };
+
+    applyTheme();
+
+    if (themeMode === "system") {
+      mediaQuery.addEventListener("change", applyTheme);
+      return () => mediaQuery.removeEventListener("change", applyTheme);
+    }
+  }, [themeMode]);
+
+  const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isThemeMenuOpen) return;
+    const handleClose = () => setIsThemeMenuOpen(false);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsThemeMenuOpen(false);
+    };
+    window.addEventListener("click", handleClose);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("click", handleClose);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isThemeMenuOpen]);
+
   const [repoPath, setRepoPath] = useState("");
   const [summary, setSummary] = useState<RepoSummary | null>(null);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -1681,6 +1744,7 @@ function App() {
           </button>
         </div>
 
+        <div className="flex items-center space-x-3 text-xs">
         {summary && (
           <div className="flex items-center space-x-3 text-xs">
             <div className="relative">
@@ -1826,25 +1890,114 @@ function App() {
             </div>
             <div
               onClick={() => setActiveView("working_copy")}
-              className="flex items-center space-x-1 cursor-pointer"
-              title="Click to view changes and stage commit"
+              className="flex items-center cursor-pointer"
+              title={
+                summary.is_merging
+                  ? "Merging (Conflicts)"
+                  : summary.is_clean
+                    ? "Clean"
+                    : "Pending changes"
+              }
             >
               {summary.is_merging ? (
-                <span className="flex items-center text-amber-300 text-[11px] bg-amber-950/80 border border-amber-600 px-2 py-0.5 rounded animate-pulse">
-                  <AlertTriangle size={11} className="mr-1 text-amber-400" /> Merging (Conflicts)
+                <span className="flex items-center justify-center text-amber-300 bg-amber-950/80 border border-amber-600 p-1 rounded animate-pulse">
+                  <AlertTriangle size={14} className="text-amber-400" />
                 </span>
               ) : summary.is_clean ? (
-                <span className="flex items-center text-emerald-400 text-[11px] bg-emerald-950/60 border border-emerald-800 px-2 py-0.5 rounded">
-                  <CheckCircle2 size={11} className="mr-1" /> Clean
+                <span className="flex items-center justify-center text-emerald-400 bg-emerald-950/60 border border-emerald-800 p-1 rounded">
+                  <CheckCircle2 size={14} />
                 </span>
               ) : (
-                <span className="flex items-center text-amber-400 text-[11px] bg-amber-950/60 border border-amber-800 px-2 py-0.5 rounded hover:bg-amber-900/60 transition">
-                  <AlertCircle size={11} className="mr-1" /> Pending changes
+                <span className="flex items-center justify-center text-amber-400 bg-amber-950/60 border border-amber-800 p-1 rounded hover:bg-amber-900/60 transition">
+                  <AlertCircle size={14} />
                 </span>
               )}
             </div>
           </div>
         )}
+
+          <div className="h-4 w-px bg-zinc-700/80" />
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsRepoMenuOpen(false);
+                setIsThemeMenuOpen((v) => !v);
+              }}
+              className="flex items-center space-x-1 px-1.5 py-1.5 rounded text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition cursor-pointer"
+              title={`Theme: ${
+                themeMode === "dark"
+                  ? "Dark"
+                  : themeMode === "light"
+                    ? "Light"
+                    : "System"
+              }`}
+            >
+              {themeMode === "dark" ? (
+                <Moon size={15} className="text-sky-400" />
+              ) : themeMode === "light" ? (
+                <Sun size={15} className="text-amber-400" />
+              ) : (
+                <Monitor size={15} className="text-emerald-400" />
+              )}
+              <ChevronDown size={11} className="text-zinc-400" />
+            </button>
+
+            {isThemeMenuOpen && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute right-0 top-full mt-1.5 w-36 bg-zinc-900 border border-zinc-700 rounded-md shadow-2xl py-1 z-50 text-xs text-zinc-200"
+              >
+                <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
+                  Theme
+                </div>
+                {(
+                  [
+                    { id: "light", label: "Light", icon: <Sun size={13} className="text-amber-400 shrink-0" /> },
+                    { id: "dark", label: "Dark", icon: <Moon size={13} className="text-sky-400 shrink-0" /> },
+                    { id: "system", label: "System", icon: <Monitor size={13} className="text-emerald-400 shrink-0" /> },
+                  ] as const
+                ).map((opt) => {
+                  const active = themeMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setThemeMode(opt.id);
+                        setIsThemeMenuOpen(false);
+                      }}
+                      className={`w-full text-left px-3 py-1.5 hover:bg-zinc-800 flex items-center justify-between cursor-pointer transition-colors ${
+                        active ? "text-sky-300 font-semibold bg-zinc-800/50" : ""
+                      }`}
+                    >
+                      <span className="flex items-center space-x-2">
+                        {opt.icon}
+                        <span>{opt.label}</span>
+                      </span>
+                      {active && <CheckCircle2 size={12} className="text-sky-400 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsRepoMenuOpen(false);
+              setIsThemeMenuOpen(false);
+              setIsAboutOpen(true);
+            }}
+            className="flex items-center justify-center p-1.5 rounded text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition cursor-pointer"
+            title="About CD Git"
+          >
+            <Info size={15} className="text-zinc-400 hover:text-sky-400 transition-colors" />
+          </button>
+        </div>
       </header>
 
       {/* REPOSITORY TABS BAR */}
@@ -2312,7 +2465,7 @@ function App() {
                         }}
                         className={`cursor-pointer transition-colors ${
                           isSelected
-                            ? "bg-blue-600/20 text-white"
+                            ? "bg-blue-600/20 text-zinc-100 font-medium"
                             : isUncommitted
                             ? "hover:bg-amber-950/20 text-amber-300"
                             : "hover:bg-zinc-800/50 text-zinc-300"
@@ -2860,6 +3013,11 @@ function App() {
       />
 
       {/* ERROR MODAL (DISMISSED WITH ACEPTAR BUTTON) */}
+      <AboutModal
+        isOpen={isAboutOpen}
+        onClose={() => setIsAboutOpen(false)}
+      />
+
       {errorModal && (
         <ErrorModal
           isOpen={!!errorModal}
