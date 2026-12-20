@@ -72,6 +72,8 @@ import { HooksModal } from "./components/HooksModal";
 import { NewTabModal } from "./components/NewTabModal";
 import { RepoSettingsModal } from "./components/RepoSettingsModal";
 import { AboutModal } from "./components/AboutModal";
+import { UpdateModal } from "./components/UpdateModal";
+import { UpdateInfo, checkForUpdates } from "./utils/updates";
 import {
   Folder,
   FolderOpen,
@@ -185,6 +187,8 @@ function App() {
 
   const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
   const [gitAvailable, setGitAvailable] = useState<boolean | null>(null);
   const [gitVersion, setGitVersion] = useState<string | null>(null);
   const [checkingGit, setCheckingGit] = useState(false);
@@ -810,6 +814,27 @@ function App() {
         initializeSavedRepositories();
       }
     });
+  }, []);
+
+  // Silent background check for app updates via GitHub Releases
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      checkForUpdates()
+        .then((info) => {
+          if (!cancelled && info.hasUpdate) {
+            setUpdateInfo(info);
+          }
+        })
+        .catch(() => {
+          // Silently ignore network or API errors on startup
+        });
+    }, 1500);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, []);
 
   // Re-validate tabs & recent repos when opening the New Tab modal or regaining focus
@@ -1964,6 +1989,22 @@ function App() {
 
           <div className="h-4 w-px bg-zinc-700/80" />
 
+          {updateInfo?.hasUpdate && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsRepoMenuOpen(false);
+                setIsThemeMenuOpen(false);
+                setIsUpdateModalOpen(true);
+              }}
+              className="flex items-center space-x-1 px-2 py-1 rounded bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-700/70 text-emerald-300 text-[11px] font-semibold transition cursor-pointer"
+              title={`Update available: v${updateInfo.latestVersion} (current: v${updateInfo.currentVersion})`}
+            >
+              <ArrowDown size={12} className="text-emerald-400" />
+              <span>v{updateInfo.latestVersion}</span>
+            </button>
+          )}
+
           <div className="relative">
             <button
               type="button"
@@ -3063,6 +3104,14 @@ function App() {
         isOpen={isAboutOpen}
         onClose={() => setIsAboutOpen(false)}
         gitVersion={gitVersion}
+        updateInfo={updateInfo}
+        onUpdateFound={(info) => setUpdateInfo(info)}
+      />
+
+      <UpdateModal
+        isOpen={isUpdateModalOpen}
+        onClose={() => setIsUpdateModalOpen(false)}
+        updateInfo={updateInfo}
       />
 
       {/* GIT NOT INSTALLED BLOCKING OVERLAY */}

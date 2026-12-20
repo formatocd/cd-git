@@ -1,13 +1,19 @@
 import React, { useState, useEffect } from "react";
-import { getVersion } from "@tauri-apps/api/app";
 import { openRemoteUrl } from "../api/git";
-import { X, ExternalLink, Info } from "./Icons";
+import {
+  UpdateInfo,
+  checkForUpdates,
+  getCurrentAppVersion,
+} from "../utils/updates";
+import { X, ExternalLink, Info, RefreshCw, CheckCircle2, AlertCircle, ArrowDown } from "./Icons";
 import packageJson from "../../package.json";
 
 interface AboutModalProps {
   isOpen: boolean;
   onClose: () => void;
   gitVersion?: string | null;
+  updateInfo?: UpdateInfo | null;
+  onUpdateFound?: (info: UpdateInfo) => void;
 }
 
 const REPO_URL = "https://github.com/formatocd/cd-git";
@@ -25,23 +31,40 @@ export const AboutModal: React.FC<AboutModalProps> = ({
   isOpen,
   onClose,
   gitVersion,
+  updateInfo,
+  onUpdateFound,
 }) => {
   const [version, setVersion] = useState<string>(packageJson.version || "0.1.0");
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateCheckStatus, setUpdateCheckStatus] = useState<
+    "idle" | "up_to_date" | "available" | "error"
+  >("idle");
+  const [localUpdateInfo, setLocalUpdateInfo] = useState<UpdateInfo | null>(
+    updateInfo ?? null,
+  );
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (updateInfo?.hasUpdate) {
+      setLocalUpdateInfo(updateInfo);
+      setUpdateCheckStatus("available");
+    }
+  }, [updateInfo]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      if (!updateInfo?.hasUpdate) {
+        setUpdateCheckStatus("idle");
+      }
+      return;
+    }
     let cancelled = false;
-    getVersion()
-      .then((v) => {
-        if (!cancelled && v) setVersion(v);
-      })
-      .catch(() => {
-        // Fallback to package.json version when running outside Tauri
-      });
+    getCurrentAppVersion().then((v) => {
+      if (!cancelled && v) setVersion(v);
+    });
     return () => {
       cancelled = true;
     };
-  }, [isOpen]);
+  }, [isOpen, updateInfo]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -59,6 +82,33 @@ export const AboutModal: React.FC<AboutModalProps> = ({
       await openRemoteUrl(REPO_URL);
     } catch {
       window.open(REPO_URL, "_blank", "noopener,noreferrer");
+    }
+  };
+
+  const handleCheckUpdates = async () => {
+    setCheckingUpdate(true);
+    try {
+      const info = await checkForUpdates();
+      setLocalUpdateInfo(info);
+      if (info.hasUpdate) {
+        setUpdateCheckStatus("available");
+        onUpdateFound?.(info);
+      } else {
+        setUpdateCheckStatus("up_to_date");
+      }
+    } catch {
+      setUpdateCheckStatus("error");
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
+
+  const handleOpenRelease = async () => {
+    const url = localUpdateInfo?.releaseUrl || `${REPO_URL}/releases`;
+    try {
+      await openRemoteUrl(url);
+    } catch {
+      window.open(url, "_blank", "noopener,noreferrer");
     }
   };
 
@@ -140,6 +190,51 @@ export const AboutModal: React.FC<AboutModalProps> = ({
                 <ExternalLink size={11} className="shrink-0" />
               </button>
             </div>
+          </div>
+
+          {/* Updates */}
+          <div className="bg-[#18181b] border border-zinc-800 rounded-md px-3 py-2.5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              {updateCheckStatus === "available" && localUpdateInfo ? (
+                <div className="flex items-center space-x-1.5 text-emerald-400 font-medium">
+                  <ArrowDown size={12} className="shrink-0" />
+                  <span>Update available: v{localUpdateInfo.latestVersion}</span>
+                </div>
+              ) : updateCheckStatus === "up_to_date" ? (
+                <div className="flex items-center space-x-1.5 text-emerald-400">
+                  <CheckCircle2 size={12} className="shrink-0" />
+                  <span>You are up to date.</span>
+                </div>
+              ) : updateCheckStatus === "error" ? (
+                <div className="flex items-center space-x-1.5 text-amber-400">
+                  <AlertCircle size={12} className="shrink-0" />
+                  <span>Could not check for updates.</span>
+                </div>
+              ) : (
+                <span className="text-zinc-400">Software Updates</span>
+              )}
+            </div>
+
+            {updateCheckStatus === "available" ? (
+              <button
+                type="button"
+                onClick={handleOpenRelease}
+                className="flex items-center space-x-1 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] transition cursor-pointer shrink-0"
+              >
+                <span>Download</span>
+                <ExternalLink size={11} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={checkingUpdate}
+                onClick={handleCheckUpdates}
+                className="flex items-center space-x-1.5 px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-200 font-medium text-[11px] transition cursor-pointer shrink-0"
+              >
+                <RefreshCw size={11} className={checkingUpdate ? "animate-spin" : ""} />
+                <span>{checkingUpdate ? "Checking..." : "Check for Updates"}</span>
+              </button>
+            )}
           </div>
 
           {/* Technologies */}
