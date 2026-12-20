@@ -598,3 +598,7 @@ export async function openInFileExplorer(path: string): Promise<void> {
 export async function openRemoteUrl(url: string): Promise<void> {
   return invoke<void>("open_remote_url", { url });
 }
+
+export async function openInTerminal(path: string): Promise<void> {
+  return invoke<void>("open_in_terminal", { path });
+}

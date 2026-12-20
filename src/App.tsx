@@ -35,6 +35,7 @@ import {
   cloneRepository,
   openInFileExplorer,
   openRemoteUrl,
+  openInTerminal,
   MergeResult,
   RepoSummary,
   CommitWithGraph,
@@ -95,6 +96,7 @@ import {
   Trash2,
   Undo2,
   Hash,
+  Terminal,
 } from "./components/Icons";
 import "./App.css";
 
@@ -1754,6 +1756,25 @@ function App() {
                         </button>
                       ))
                   )}
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setIsRepoMenuOpen(false);
+                      try {
+                        await openInTerminal(repoPath);
+                      } catch (err: unknown) {
+                        showError(
+                          "Open Terminal Error",
+                          typeof err === "string" ? err : String(err),
+                        );
+                      }
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-zinc-800 flex items-center space-x-2 cursor-pointer transition-colors"
+                  >
+                    <Terminal size={13} className="text-amber-400 shrink-0" />
+                    <span>Terminal</span>
+                  </button>
                 </div>
               )}
             </div>

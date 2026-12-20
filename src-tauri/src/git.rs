@@ -3024,3 +3024,95 @@ pub fn open_remote_url(raw_url: &str) -> Result<(), String> {
 
     Ok(())
 }
+
+pub fn open_in_terminal(path: &str) -> Result<(), String> {
+    let target = path.trim();
+    if target.is_empty() || !Path::new(target).exists() {
+        return Err(format!("Path '{}' does not exist.", target));
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        // 1. Priority: Git Bash
+        let git_bash_candidates = [
+            "C:\\Program Files\\Git\\git-bash.exe",
+            "C:\\Program Files (x86)\\Git\\git-bash.exe",
+            "git-bash.exe",
+        ];
+
+        for candidate in git_bash_candidates {
+            let is_path_candidate = candidate.contains('\\');
+            if is_path_candidate && !Path::new(candidate).exists() {
+                continue;
+            }
+            if Command::new(candidate)
+                .arg(format!("--cd={}", target))
+                .spawn()
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+
+        // 2. Fallback: PowerShell (pwsh / powershell)
+        let ps_escaped = target.replace('\'', "''");
+        let ps_cmd = format!("Set-Location -LiteralPath '{}'", ps_escaped);
+        for ps_bin in ["pwsh.exe", "powershell.exe"] {
+            if Command::new("cmd")
+                .args(["/C", "start", "", ps_bin, "-NoExit", "-Command", &ps_cmd])
+                .creation_flags(CREATE_NO_WINDOW)
+                .spawn()
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+
+        // 3. Fallback: WSL
+        if Command::new("cmd")
+            .args(["/C", "start", "", "wsl.exe", "--cd", target])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .is_ok()
+        {
+            return Ok(());
+        }
+
+        return Err("Could not launch Git Bash, PowerShell, or WSL.".to_string());
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .args(["-a", "Terminal", target])
+            .spawn()
+            .map_err(|e| format!("Failed to open Terminal: {}", e))?;
+        return Ok(());
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let candidates: &[(&str, Vec<String>)] = &[
+            ("x-terminal-emulator", vec![]),
+            ("gnome-terminal", vec![format!("--working-directory={}", target)]),
+            ("konsole", vec!["--workdir".to_string(), target.to_string()]),
+            ("xfce4-terminal", vec![format!("--working-directory={}", target)]),
+            ("kitty", vec!["--directory".to_string(), target.to_string()]),
+            ("alacritty", vec!["--working-directory".to_string(), target.to_string()]),
+            ("xterm", vec![]),
+        ];
+
+        for (bin, args) in candidates {
+            let mut cmd = Command::new(bin);
+            cmd.current_dir(target);
+            if !args.is_empty() {
+                cmd.args(args);
+            }
+            if cmd.spawn().is_ok() {
+                return Ok(());
+            }
+        }
+
+        return Err("No supported terminal emulator found on Linux.".to_string());
+    }
+}
