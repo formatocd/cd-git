@@ -124,10 +124,11 @@ interface RecentRepo {
 
 type ThemeMode = "dark" | "light" | "system";
 
-const STORAGE_TABS_KEY = "easygit.openTabs";
-const STORAGE_ACTIVE_KEY = "easygit.activeRepoPath";
-const STORAGE_RECENT_KEY = "easygit.recentRepos";
-const STORAGE_THEME_KEY = "cdgit.theme";
+const IS_DEV = import.meta.env.DEV;
+const STORAGE_TABS_KEY = IS_DEV ? "cdgit.dev.openTabs" : "easygit.openTabs";
+const STORAGE_ACTIVE_KEY = IS_DEV ? "cdgit.dev.activeRepoPath" : "easygit.activeRepoPath";
+const STORAGE_RECENT_KEY = IS_DEV ? "cdgit.dev.recentRepos" : "easygit.recentRepos";
+const STORAGE_THEME_KEY = IS_DEV ? "cdgit.dev.theme" : "cdgit.theme";
 
 function getRepoFolderName(repoPath: string): string {
   const cleaned = repoPath.replace(/[\\/]+$/, "");
@@ -2085,6 +2086,15 @@ function App() {
         )}
 
           <div className="h-4 w-px bg-zinc-700/80" />
+
+          {IS_DEV && (
+            <span
+              className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-950/80 text-amber-300 border border-amber-600/70 select-none"
+              title="Running in isolated development mode"
+            >
+              DEV
+            </span>
+          )}
 
           {updateInfo?.hasUpdate && (
             <button

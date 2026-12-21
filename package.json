@@ -8,6 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "tauri:dev": "tauri dev --config src-tauri/tauri.dev.conf.json",
+    "build:dev": "tauri build --config src-tauri/tauri.dev.conf.json",
     "rename-bundles": "node scripts/rename-bundles.mjs",
     "build:release": "tauri build && node scripts/rename-bundles.mjs"
   },
