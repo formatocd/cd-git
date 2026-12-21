@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/Tauri-v2-24C8DB?style=for-the-badge&logo=tauri&logoColor=white" alt="Tauri v2" />
   <img src="https://img.shields.io/badge/Rust-2024-000000?style=for-the-badge&logo=rust&logoColor=white" alt="Rust" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 19" />
-  <img src="https://img.shields.io/badge/TypeScript-6-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/TypeScript-7-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
   <img src="https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS v4" />
   <img src="https://img.shields.io/badge/Vite-8-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-22C55E?style=for-the-badge" alt="MIT License" /></a>
@@ -32,6 +32,33 @@
 - **Repository Utilities:** Quick access to **Sources** (File Explorer), **Remote** (opens GitHub, GitLab, or Bitbucket in browser), **Terminal** (Git Bash / PowerShell / WSL on Windows, Terminal on macOS/Linux), and **Repository Settings** (remotes management, custom tab title, local `user.name`/`user.email`).
 - **Themes & Polish:** **Light**, **Dark**, and **System** theme modes, automatic Git availability detection, and GitHub Releases update checker.
 
+## Download
+
+Pre-built installers for **Windows**, **macOS**, and **Linux** are available on:
+
+- **[GitHub Releases](https://github.com/formatocd/cd-git/releases/latest)** — direct downloads for every platform and architecture.
+- **[formatocd.es/cd-git](https://formatocd.es/cd-git/)** — official product page with automatic OS detection.
+
+| Platform | Architectures | Formats |
+| --- | --- | --- |
+| **Windows** | `x64`, `ARM64` | `.exe` (NSIS installer), `.msi` |
+| **macOS** | Universal (`Apple Silicon` + `Intel`) | `.dmg`, `.app.tar.gz` |
+| **Linux** | `x64`, `ARM64` | `.AppImage`, `.deb`, `.rpm` |
+
+## Screenshots
+
+<p align="center">
+  <img src="https://cdn.jsdelivr.net/gh/formatocd/formatocd-assets@main/cd-git/history-dark.webp" alt="CD Git — Visual commit graph, commit details, and unified diff viewer" width="880" />
+</p>
+
+| Working Copy & Hunk Staging | Light Mode |
+| :---: | :---: |
+| <img src="https://cdn.jsdelivr.net/gh/formatocd/formatocd-assets@main/cd-git/working-copy.webp" alt="CD Git — Working Copy and hunk-level staging" width="430" /> | <img src="https://cdn.jsdelivr.net/gh/formatocd/formatocd-assets@main/cd-git/light-mode.webp" alt="CD Git — Light mode interface" width="430" /> |
+
+| Commit Message Hooks (`prepare-commit-msg`) | Workflow Manager (GitHub Flow / Git Flow) |
+| :---: | :---: |
+| <img src="https://cdn.jsdelivr.net/gh/formatocd/formatocd-assets@main/cd-git/hooks.webp" alt="CD Git — Commit message hook generator with live preview" width="430" /> | <img src="https://cdn.jsdelivr.net/gh/formatocd/formatocd-assets@main/cd-git/workflow.webp" alt="CD Git — GitHub Flow and Git Flow workflow manager" width="430" /> |
+
 ## Prerequisites
 
 - **Runtime:** [Git](https://git-scm.com/downloads) installed and available in your system `PATH`.
@@ -46,15 +73,15 @@
 # Install frontend dependencies
 pnpm install
 
-# Run in development mode (Vite + Tauri)
-pnpm tauri dev
+# Run in isolated development mode (does not interfere with an installed release)
+pnpm tauri:dev
 ```
 
 ## Production Build
 
 ```bash
-# Type-check, bundle frontend, and build native installer/executable
-pnpm tauri build
+# Type-check, bundle frontend, build native installer/executable, and normalize bundle filenames
+pnpm build:release
 ```
 
 ## Tech Stack

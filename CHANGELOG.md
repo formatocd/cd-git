@@ -7,7 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-20
+## [1.0.1] - 2026-12-21
+
+### Fixed
+- **Empty Workspace / Fresh Install:** Kept the repository tabs bar (and `+` button) always visible even with zero open tabs, allowed closing the last open tab, and added a centered **CD Git** welcome screen with direct access to **Add, Clone or Create Repository** and recent repositories.
+
+### Changed
+- **Space-Free Paths & Artifacts:** Configured `cd_git` as the main binary and NSIS install directory (`%LOCALAPPDATA%\cd_git\cd_git.exe`) while preserving `CD Git` for Windows Start Menu and Desktop shortcuts, plus automated bundle renaming (`pnpm build:release`) to replace spaces with `_`.
+- **App Icon:** Redesigned the **CD Git** icon to a full-bleed circular shape for sharper visibility on small taskbar sizes.
+- **Isolated Development Mode:** Added `tauri.dev.conf.json` (`es.formatocd.cd-git.dev`), `pnpm tauri:dev`, separated dev `localStorage` keys, and a `DEV` badge so development runs never interfere with an installed release.
+
+## 1.0.0 - 2026-12-20 [YANKED]
+
+> This release was yanked due to an empty-state bug preventing new users from opening a repository on a clean install. Please use `1.0.1` instead.
 
 ### Added
 - **Commit History & Graph:** Interactive commit graph, commit details panel, hierarchical/flat changed-files viewer, unified diff viewer, and commit context menu (Checkout, Create Branch, Create Tag, Cherry-pick, Revert, Reset, Copy Hash).
@@ -25,5 +37,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added strict URL character validation before launching external browsers and `--` option separators in `git clone` / `git ls-remote` to prevent Git argument injection.
 - Updated `vite` to `8.4.4` to resolve `GHSA-p4f5-76q4-ffq7` and synchronized Tauri v2 dependencies.
 
-[Unreleased]: https://github.com/formatocd/cd-git/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/formatocd/cd-git/releases/tag/v1.0.0
+[Unreleased]: https://github.com/formatocd/cd-git/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/formatocd/cd-git/releases/tag/v1.0.1
