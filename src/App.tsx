@@ -124,10 +124,11 @@ interface RecentRepo {
 
 type ThemeMode = "dark" | "light" | "system";
 
-const STORAGE_TABS_KEY = "easygit.openTabs";
-const STORAGE_ACTIVE_KEY = "easygit.activeRepoPath";
-const STORAGE_RECENT_KEY = "easygit.recentRepos";
-const STORAGE_THEME_KEY = "cdgit.theme";
+const IS_DEV = import.meta.env.DEV;
+const STORAGE_TABS_KEY = IS_DEV ? "cdgit.dev.openTabs" : "easygit.openTabs";
+const STORAGE_ACTIVE_KEY = IS_DEV ? "cdgit.dev.activeRepoPath" : "easygit.activeRepoPath";
+const STORAGE_RECENT_KEY = IS_DEV ? "cdgit.dev.recentRepos" : "easygit.recentRepos";
+const STORAGE_THEME_KEY = IS_DEV ? "cdgit.dev.theme" : "cdgit.theme";
 
 function getRepoFolderName(repoPath: string): string {
   const cleaned = repoPath.replace(/[\\/]+$/, "");
@@ -567,10 +568,27 @@ function App() {
     setOpenTabs(remaining);
     localStorage.setItem(STORAGE_TABS_KEY, JSON.stringify(remaining));
 
-    if (repoPath === tabPath && remaining.length > 0) {
-      await loadRepository(remaining[remaining.length - 1].path, {
-        switchEvenIfInvalid: true,
-      });
+    if (repoPath === tabPath) {
+      if (remaining.length > 0) {
+        await loadRepository(remaining[remaining.length - 1].path, {
+          switchEvenIfInvalid: true,
+        });
+      } else {
+        activeRepoPathRef.current = "";
+        setRepoPath("");
+        localStorage.removeItem(STORAGE_ACTIVE_KEY);
+        setSummary(null);
+        setBranches([]);
+        setCommits([]);
+        setSelectedCommit(null);
+        setRemotes([]);
+        setAheadBehind({ ahead: 0, behind: 0 });
+        setStashes([]);
+        setTags([]);
+        setSelectedStash(null);
+        setMissingActiveRepoError(null);
+        setError(null);
+      }
     }
   }
 
@@ -1787,7 +1805,11 @@ function App() {
     <div className="flex flex-col h-screen w-screen bg-[#18181b] text-zinc-100 select-none overflow-hidden font-sans">
       {/* 1. TOP TOOLBAR */}
       <header className="flex items-center justify-between px-4 py-2 bg-[#202023] border-b border-zinc-800 shrink-0">
-        <div className="flex items-center space-x-2">
+        <div
+          className={`flex items-center space-x-2 ${
+            !repoPath ? "opacity-40 pointer-events-none select-none" : ""
+          }`}
+        >
           {/* Action buttons */}
           <button
             onClick={() => setActiveView("working_copy")}
@@ -2065,6 +2087,15 @@ function App() {
 
           <div className="h-4 w-px bg-zinc-700/80" />
 
+          {IS_DEV && (
+            <span
+              className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-950/80 text-amber-300 border border-amber-600/70 select-none"
+              title="Running in isolated development mode"
+            >
+              DEV
+            </span>
+          )}
+
           {updateInfo?.hasUpdate && (
             <button
               type="button"
@@ -2164,8 +2195,7 @@ function App() {
       </header>
 
       {/* REPOSITORY TABS BAR */}
-      {openTabs.length > 0 && (
-        <div className="bg-[#18181b] border-b border-zinc-800 px-2 flex items-center space-x-1 overflow-x-auto shrink-0 h-8">
+      <div className="bg-[#18181b] border-b border-zinc-800 px-2 flex items-center space-x-1 overflow-x-auto shrink-0 h-8">
           {openTabs.map((tab, idx) => {
             const isActive = tab.path.toLowerCase() === repoPath.toLowerCase();
             const isMissing = invalidRepoPaths.has(tab.path.toLowerCase());
@@ -2228,16 +2258,14 @@ function App() {
                   />
                 )}
                 <span className="truncate">{tab.name}</span>
-                {openTabs.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={(e) => handleCloseTab(tab.path, e)}
-                    className="p-0.5 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-700/70 opacity-60 group-hover:opacity-100 transition cursor-pointer shrink-0"
-                    title="Close tab"
-                  >
-                    <X size={11} />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={(e) => handleCloseTab(tab.path, e)}
+                  className="p-0.5 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-700/70 opacity-60 group-hover:opacity-100 transition cursor-pointer shrink-0"
+                  title="Close tab"
+                >
+                  <X size={11} />
+                </button>
               </div>
             );
           })}
@@ -2249,8 +2277,7 @@ function App() {
           >
             <Plus size={13} />
           </button>
-        </div>
-      )}
+      </div>
 
       {/* CONFLICT / MERGE IN PROGRESS BANNER */}
       {summary?.is_merging && (
@@ -2284,6 +2311,73 @@ function App() {
 
       {/* 2. MAIN BODY */}
       <div className="flex flex-1 overflow-hidden relative">
+        {!repoPath && !loading && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#141416] p-6">
+            <div className="w-full max-w-md bg-[#1f1f23] border border-zinc-700/80 rounded-xl shadow-2xl p-6 text-center space-y-5">
+              <div className="flex flex-col items-center space-y-3">
+                <img
+                  src="/cd-git-icon.svg"
+                  alt="CD Git"
+                  className="w-16 h-16 rounded-2xl shadow-lg"
+                />
+                <div className="space-y-1">
+                  <h2 className="text-base font-bold text-zinc-100">CD Git</h2>
+                  <p className="text-xs text-zinc-400 leading-relaxed">
+                    Add an existing local Git repository, clone from a remote URL, or initialize a new repository to get started.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setIsNewTabModalOpen(true)}
+                className="w-full flex items-center justify-center space-x-2 px-4 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs transition cursor-pointer shadow"
+              >
+                <Plus size={15} />
+                <span>Add, Clone or Create Repository</span>
+              </button>
+
+              {recentRepos.length > 0 && (
+                <div className="pt-3 border-t border-zinc-800 text-left space-y-2">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    Recent Repositories
+                  </div>
+                  <div className="max-h-40 overflow-y-auto space-y-1">
+                    {recentRepos.slice(0, 6).map((rec) => {
+                      const isMissing = invalidRepoPaths.has(rec.path.toLowerCase());
+                      return (
+                        <button
+                          key={rec.path}
+                          type="button"
+                          onClick={() =>
+                            loadRepository(rec.path, { switchEvenIfInvalid: true })
+                          }
+                          className="w-full flex items-center space-x-2 px-2.5 py-1.5 rounded bg-[#18181b] hover:bg-zinc-800 border border-zinc-800/80 text-left transition cursor-pointer"
+                          title={rec.path}
+                        >
+                          {isMissing ? (
+                            <AlertTriangle size={13} className="text-amber-400 shrink-0" />
+                          ) : (
+                            <Folder size={13} className="text-sky-400 shrink-0" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-medium text-zinc-200 truncate">
+                              {rec.name}
+                            </div>
+                            <div className="text-[10px] text-zinc-500 font-mono truncate">
+                              {rec.path}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         {loading && (
           <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#141416]/80 backdrop-blur-[2px]">
             <div className="flex items-center space-x-3 px-5 py-3.5 bg-[#1f1f23] border border-zinc-700/80 rounded-lg shadow-2xl text-xs text-zinc-200">
@@ -2326,24 +2420,22 @@ function App() {
                 >
                   Retry
                 </button>
-                {openTabs.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      handleCloseTab(repoPath, e);
-                      setRecentRepos((prev) => {
-                        const next = prev.filter(
-                          (r) => r.path.toLowerCase() !== repoPath.toLowerCase(),
-                        );
-                        localStorage.setItem(STORAGE_RECENT_KEY, JSON.stringify(next));
-                        return next;
-                      });
-                    }}
-                    className="px-3.5 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold transition cursor-pointer shadow"
-                  >
-                    Close Tab &amp; Remove
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    handleCloseTab(repoPath, e);
+                    setRecentRepos((prev) => {
+                      const next = prev.filter(
+                        (r) => r.path.toLowerCase() !== repoPath.toLowerCase(),
+                      );
+                      localStorage.setItem(STORAGE_RECENT_KEY, JSON.stringify(next));
+                      return next;
+                    });
+                  }}
+                  className="px-3.5 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-semibold transition cursor-pointer shadow"
+                >
+                  Close Tab &amp; Remove
+                </button>
               </div>
             </div>
           </div>
