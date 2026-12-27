@@ -15,6 +15,8 @@ interface ManageRemotesModalProps {
   onClose: () => void;
   repoPath: string;
   remotes: RemoteInfo[];
+  defaultRemote?: string | null;
+  onSetDefaultRemote?: (name: string) => void;
   onRefresh: () => void;
 }
 
@@ -23,6 +25,8 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
   onClose,
   repoPath,
   remotes,
+  defaultRemote,
+  onSetDefaultRemote,
   onRefresh,
 }) => {
   // Add Remote Form State
@@ -311,10 +315,29 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
                         <div className="flex items-center space-x-2">
                           <Server size={14} className="text-sky-400 shrink-0" />
                           <span className="font-bold text-zinc-100 text-sm">{r.name}</span>
+                          {defaultRemote === r.name && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/40 font-semibold">
+                              Default
+                            </span>
+                          )}
                         </div>
 
                         {/* Actions */}
                         <div className="flex items-center space-x-1.5">
+                          {onSetDefaultRemote && defaultRemote !== r.name && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onSetDefaultRemote(r.name);
+                                setSuccessMsg(`'${r.name}' set as default remote.`);
+                              }}
+                              className="flex items-center space-x-1 px-2 py-1 rounded bg-zinc-800 hover:bg-sky-600/25 text-zinc-300 hover:text-sky-300 transition cursor-pointer text-[11px]"
+                              title={`Set '${r.name}' as default remote`}
+                            >
+                              <CheckCircle2 size={12} className="text-sky-400" />
+                              <span>Set Default</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleFetchSingle(r.name)}

@@ -10,6 +10,7 @@ import {
   Cloud,
   Server,
   Trash2,
+  CheckCircle2,
 } from "./Icons";
 
 interface BranchTreeProps {
@@ -23,6 +24,10 @@ interface BranchTreeProps {
   onMergeBranch?: (branch: Branch) => void;
   isRemote?: boolean;
   configuredRemotes?: string[];
+  expandedPaths?: string[];
+  onToggleFolder?: (path: string) => void;
+  defaultRemote?: string | null;
+  onSetDefaultRemote?: (remoteName: string) => void;
 }
 
 interface TreeNode {
@@ -50,13 +55,30 @@ export const BranchTree: React.FC<BranchTreeProps> = ({
   onMergeBranch,
   isRemote = false,
   configuredRemotes,
+  expandedPaths,
+  onToggleFolder,
+  defaultRemote,
+  onSetDefaultRemote,
 }) => {
-  const [collapsedPaths, setCollapsedPaths] = useState<Set<string>>(new Set());
+  const [internalExpandedPaths, setInternalExpandedPaths] = useState<Set<string>>(new Set());
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const [remoteContextMenu, setRemoteContextMenu] = useState<{
+    x: number;
+    y: number;
+    remoteName: string;
+  } | null>(null);
+
+  const expandedSet = useMemo(
+    () => (expandedPaths ? new Set(expandedPaths) : internalExpandedPaths),
+    [expandedPaths, internalExpandedPaths],
+  );
 
   // Close context menu on outside click or scroll
   useEffect(() => {
-    const handleClose = () => setContextMenu(null);
+    const handleClose = () => {
+      setContextMenu(null);
+      setRemoteContextMenu(null);
+    };
     window.addEventListener("click", handleClose);
     window.addEventListener("contextmenu", handleClose);
     window.addEventListener("scroll", handleClose, true);
@@ -150,7 +172,11 @@ export const BranchTree: React.FC<BranchTreeProps> = ({
 
   const toggleFolder = (path: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setCollapsedPaths((prev) => {
+    if (onToggleFolder) {
+      onToggleFolder(path);
+      return;
+    }
+    setInternalExpandedPaths((prev) => {
       const next = new Set(prev);
       if (next.has(path)) {
         next.delete(path);
@@ -163,6 +189,10 @@ export const BranchTree: React.FC<BranchTreeProps> = ({
 
   function renderTreeNode(node: TreeNode, depth: number = 0): React.ReactNode {
     const sorted = Array.from(node.children.values()).sort((a, b) => {
+      if (isRemote && depth === 0 && defaultRemote) {
+        if (a.name === defaultRemote && b.name !== defaultRemote) return -1;
+        if (b.name === defaultRemote && a.name !== defaultRemote) return 1;
+      }
       if (a.isFolder && !b.isFolder) return -1;
       if (!a.isFolder && b.isFolder) return 1;
       return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
@@ -170,14 +200,30 @@ export const BranchTree: React.FC<BranchTreeProps> = ({
 
     return sorted.map((child) => {
       if (child.isFolder) {
-        const isCollapsed = collapsedPaths.has(child.fullPath);
+        const isCollapsed = !expandedSet.has(child.fullPath);
         const totalCount = countBranchesUnder(child);
         const containsHead = hasCurrentBranch(child);
+        const isRemoteRoot = isRemote && depth === 0;
+        const isDefaultRemote = isRemoteRoot && defaultRemote === child.name;
 
         return (
           <div key={child.fullPath}>
             <div
               onClick={(e) => toggleFolder(child.fullPath, e)}
+              onContextMenu={
+                isRemoteRoot && onSetDefaultRemote
+                  ? (e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const menuWidth = 200;
+                      const menuHeight = 76;
+                      const x = Math.min(e.clientX, window.innerWidth - menuWidth - 8);
+                      const y = Math.min(e.clientY, window.innerHeight - menuHeight - 8);
+                      setContextMenu(null);
+                      setRemoteContextMenu({ x, y, remoteName: child.name });
+                    }
+                  : undefined
+              }
               className="flex items-center space-x-1 px-1.5 py-1 hover:bg-zinc-800/60 rounded cursor-pointer text-zinc-400 hover:text-zinc-200 text-xs select-none transition"
               style={{ paddingLeft: `${depth * 12 + 6}px` }}
             >
@@ -186,7 +232,7 @@ export const BranchTree: React.FC<BranchTreeProps> = ({
               ) : (
                 <ChevronDown size={12} className="text-zinc-500 shrink-0" />
               )}
-              {isRemote && depth === 0 ? (
+              {isRemoteRoot ? (
                 <Server size={13} className="text-sky-400 shrink-0" />
               ) : isCollapsed ? (
                 <Folder size={13} className="text-amber-400/80 shrink-0" />
@@ -195,6 +241,14 @@ export const BranchTree: React.FC<BranchTreeProps> = ({
               )}
               <span className="font-medium text-zinc-300 truncate text-[11px]">{child.name}</span>
               <span className="text-[10px] text-zinc-500">({totalCount})</span>
+              {isDefaultRemote && (
+                <span
+                  className="text-[9px] px-1 py-0 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 font-semibold shrink-0 ml-auto"
+                  title="Default remote"
+                >
+                  default
+                </span>
+              )}
               {containsHead && isCollapsed && (
                 <span
                   className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0 ml-auto mr-1"
@@ -283,6 +337,47 @@ export const BranchTree: React.FC<BranchTreeProps> = ({
   return (
     <div className="space-y-0.5 relative">
       {renderTreeNode(treeRoot)}
+
+      {/* Remote Root Context Menu */}
+      {remoteContextMenu && onSetDefaultRemote && (
+        <div
+          className="fixed z-50 min-w-[190px] bg-[#222226] border border-zinc-700/80 rounded-md shadow-2xl py-1 text-xs text-zinc-200"
+          style={{ top: `${remoteContextMenu.y}px`, left: `${remoteContextMenu.x}px` }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="px-3 py-1 font-semibold text-[10px] text-zinc-400 border-b border-zinc-800 truncate">
+            {remoteContextMenu.remoteName}
+          </div>
+          <button
+            type="button"
+            disabled={defaultRemote === remoteContextMenu.remoteName}
+            onClick={() => {
+              const target = remoteContextMenu.remoteName;
+              setRemoteContextMenu(null);
+              onSetDefaultRemote(target);
+            }}
+            className={`w-full flex items-center space-x-2 px-3 py-1.5 text-left transition ${
+              defaultRemote === remoteContextMenu.remoteName
+                ? "text-zinc-500 cursor-not-allowed opacity-60"
+                : "text-zinc-200 hover:bg-sky-600/20 hover:text-sky-300 cursor-pointer"
+            }`}
+          >
+            <CheckCircle2
+              size={13}
+              className={
+                defaultRemote === remoteContextMenu.remoteName
+                  ? "text-sky-400 shrink-0"
+                  : "text-zinc-400 shrink-0"
+              }
+            />
+            <span>
+              {defaultRemote === remoteContextMenu.remoteName
+                ? "Default remote"
+                : "Set as default remote"}
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* Floating Context Menu */}
       {contextMenu && (

@@ -80,6 +80,7 @@ import {
   Folder,
   FolderOpen,
   ChevronDown,
+  ChevronRight,
   X,
   GitBranch,
   GitCommit,
@@ -126,6 +127,24 @@ interface RecentRepo {
 
 type ThemeMode = "dark" | "light" | "system";
 type HistoryColumnId = "graph" | "description" | "hash" | "author" | "date";
+type SidebarSectionKey = "local" | "remote" | "tags" | "stashes";
+
+interface RepoSidebarState {
+  sections: Record<SidebarSectionKey, boolean>;
+  localExpanded: string[];
+  remoteExpanded: string[];
+}
+
+const DEFAULT_REPO_SIDEBAR_STATE: RepoSidebarState = {
+  sections: {
+    local: false,
+    remote: false,
+    tags: false,
+    stashes: false,
+  },
+  localExpanded: [],
+  remoteExpanded: [],
+};
 
 const DEFAULT_HISTORY_COLUMNS: HistoryColumnId[] = [
   "graph",
@@ -168,6 +187,12 @@ const STORAGE_GRAPH_ORDER_KEY = IS_DEV ? "cdgit.dev.graphOrder" : "cdgit.graphOr
 const STORAGE_GRAPH_LANES_KEY = IS_DEV ? "cdgit.dev.graphLanes" : "cdgit.graphLanes";
 const STORAGE_HISTORY_COLUMNS_KEY = IS_DEV ? "cdgit.dev.historyColumns" : "cdgit.historyColumns";
 const STORAGE_HISTORY_COL_WIDTHS_KEY = IS_DEV ? "cdgit.dev.historyColWidths" : "cdgit.historyColWidths";
+const STORAGE_SIDEBAR_STATE_KEY = IS_DEV ? "cdgit.dev.sidebarState" : "cdgit.sidebarState";
+const STORAGE_DEFAULT_REMOTES_KEY = IS_DEV ? "cdgit.dev.defaultRemotes" : "cdgit.defaultRemotes";
+const STORAGE_SIDEBAR_WIDTH_KEY = IS_DEV ? "cdgit.dev.sidebarWidth" : "cdgit.sidebarWidth";
+const DEFAULT_SIDEBAR_WIDTH = 224;
+const MIN_SIDEBAR_WIDTH = 170;
+const MAX_SIDEBAR_WIDTH = 520;
 
 function getRepoFolderName(repoPath: string): string {
   const cleaned = repoPath.replace(/[\\/]+$/, "");
@@ -297,6 +322,68 @@ function App() {
     colId: HistoryColumnId;
     side: "left" | "right";
   } | null>(null);
+
+  const [sidebarStatesByRepo, setSidebarStatesByRepo] = useState<Record<string, RepoSidebarState>>(() => {
+    const saved = readJsonStorage<Record<string, RepoSidebarState>>(STORAGE_SIDEBAR_STATE_KEY, {});
+    return saved && typeof saved === "object" ? saved : {};
+  });
+
+  const [defaultRemotesByRepo, setDefaultRemotesByRepo] = useState<Record<string, string>>(() => {
+    const saved = readJsonStorage<Record<string, string>>(STORAGE_DEFAULT_REMOTES_KEY, {});
+    return saved && typeof saved === "object" ? saved : {};
+  });
+
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_SIDEBAR_WIDTH_KEY);
+      if (raw) {
+        const parsed = Number(raw);
+        if (Number.isFinite(parsed)) {
+          return Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, Math.round(parsed)));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_SIDEBAR_WIDTH;
+  });
+  const sidebarWidthRef = useRef(sidebarWidth);
+  sidebarWidthRef.current = sidebarWidth;
+
+  const handleSidebarResizeStart = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = sidebarWidthRef.current;
+    const prevCursor = document.body.style.cursor;
+    const prevUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    let latestWidth = startWidth;
+
+    const onMouseMove = (ev: MouseEvent) => {
+      latestWidth = Math.max(
+        MIN_SIDEBAR_WIDTH,
+        Math.min(MAX_SIDEBAR_WIDTH, Math.round(startWidth + (ev.clientX - startX))),
+      );
+      setSidebarWidth(latestWidth);
+    };
+
+    const onMouseUp = () => {
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onMouseUp);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevUserSelect;
+      try {
+        localStorage.setItem(STORAGE_SIDEBAR_WIDTH_KEY, String(latestWidth));
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
+  };
 
   const handleHistoryColumnResizeStart = (
     e: React.MouseEvent,
@@ -1481,19 +1568,74 @@ function App() {
     }
   };
 
+  const commitRowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
+  const [scrollTargetHash, setScrollTargetHash] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeView !== "history" || !scrollTargetHash) return;
+    const row = commitRowRefs.current.get(scrollTargetHash);
+    if (row) {
+      row.scrollIntoView({ behavior: "smooth", block: "center" });
+      setScrollTargetHash(null);
+    }
+  }, [activeView, scrollTargetHash, commits]);
+
+  const jumpToCommitHash = useCallback(
+    async (targetHash: string) => {
+      if (!targetHash) return;
+      setActiveView("history");
+
+      const findMatch = (list: CommitWithGraph[]) =>
+        list.find(
+          (c) =>
+            c.hash === targetHash ||
+            c.hash.startsWith(targetHash) ||
+            targetHash.startsWith(c.hash),
+        );
+
+      const existing = findMatch(commits);
+      if (existing) {
+        setSelectedCommit(existing);
+        setScrollTargetHash(existing.hash);
+        return;
+      }
+
+      // If not in the currently loaded window, try loading deeper history
+      const targetPath = activeRepoPathRef.current;
+      if (!targetPath) return;
+      try {
+        const deeperCommits = await getCommitGraph(
+          targetPath,
+          1000,
+          graphOrderRef.current,
+          graphLanesRef.current === "compact",
+        );
+        if (activeRepoPathRef.current !== targetPath) return;
+        setCommits(deeperCommits);
+        const deeperMatch = findMatch(deeperCommits);
+        if (deeperMatch) {
+          setSelectedCommit(deeperMatch);
+          setScrollTargetHash(deeperMatch.hash);
+        } else {
+          showToast(
+            `Commit ${targetHash.slice(0, 7)} is older than the last 1000 commits`,
+            "error",
+            3000,
+          );
+        }
+      } catch (err) {
+        setError(String(err));
+      }
+    },
+    [commits],
+  );
+
   const handleSelectTag = (tag: TagInfo) => {
     setSelectedTagName(tag.name);
-    setActiveView("history");
     if (tag.target_hash) {
-      const matchingCommit = commits.find(
-        (c) =>
-          c.hash === tag.target_hash ||
-          c.hash.startsWith(tag.target_hash) ||
-          tag.target_hash.startsWith(c.hash),
-      );
-      if (matchingCommit) {
-        setSelectedCommit(matchingCommit);
-      }
+      void jumpToCommitHash(tag.target_hash);
+    } else {
+      setActiveView("history");
     }
   };
 
@@ -2042,24 +2184,97 @@ function App() {
 
   const handleSelectBranch = useCallback(
     (branch: Branch) => {
-      setActiveView("history");
+      setSelectedTagName(null);
       if (branch.target_hash) {
-        const matchingCommit = commits.find(
-          (c) =>
-            c.hash === branch.target_hash ||
-            c.hash.startsWith(branch.target_hash) ||
-            branch.target_hash.startsWith(c.hash)
-        );
-        if (matchingCommit) {
-          setSelectedCommit(matchingCommit);
-        }
+        void jumpToCommitHash(branch.target_hash);
+      } else {
+        setActiveView("history");
       }
     },
-    [commits]
+    [jumpToCommitHash],
   );
 
   const localBranches = branches.filter((b) => !b.is_remote);
   const remoteBranches = branches.filter((b) => b.is_remote);
+
+  const activeRepoKey = repoPath ? repoPath.toLowerCase() : "";
+  const activeSidebarState: RepoSidebarState =
+    (activeRepoKey && sidebarStatesByRepo[activeRepoKey]) || DEFAULT_REPO_SIDEBAR_STATE;
+
+  const toggleSidebarSection = (section: SidebarSectionKey) => {
+    if (!activeRepoKey) return;
+    setSidebarStatesByRepo((prev) => {
+      const current = prev[activeRepoKey] || DEFAULT_REPO_SIDEBAR_STATE;
+      const updated: RepoSidebarState = {
+        ...current,
+        sections: {
+          ...current.sections,
+          [section]: !current.sections[section],
+        },
+      };
+      const next = { ...prev, [activeRepoKey]: updated };
+      try {
+        localStorage.setItem(STORAGE_SIDEBAR_STATE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const toggleSidebarTreeFolder = (
+    kind: "localExpanded" | "remoteExpanded",
+    folderPath: string,
+  ) => {
+    if (!activeRepoKey) return;
+    setSidebarStatesByRepo((prev) => {
+      const current = prev[activeRepoKey] || DEFAULT_REPO_SIDEBAR_STATE;
+      const list = current[kind] || [];
+      const nextList = list.includes(folderPath)
+        ? list.filter((p) => p !== folderPath)
+        : [...list, folderPath];
+      const updated: RepoSidebarState = {
+        ...current,
+        [kind]: nextList,
+      };
+      const next = { ...prev, [activeRepoKey]: updated };
+      try {
+        localStorage.setItem(STORAGE_SIDEBAR_STATE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const handleSetDefaultRemote = (remoteName: string) => {
+    if (!activeRepoKey) return;
+    setDefaultRemotesByRepo((prev) => {
+      const next = { ...prev, [activeRepoKey]: remoteName };
+      try {
+        localStorage.setItem(STORAGE_DEFAULT_REMOTES_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const explicitDefaultRemote = activeRepoKey ? defaultRemotesByRepo[activeRepoKey] : undefined;
+  const effectiveDefaultRemote =
+    explicitDefaultRemote && remotes.some((r) => r.name === explicitDefaultRemote)
+      ? explicitDefaultRemote
+      : remotes.some((r) => r.name === "origin")
+      ? "origin"
+      : null;
+
+  const sortedRemotes = [...remotes].sort((a, b) => {
+    if (effectiveDefaultRemote) {
+      if (a.name === effectiveDefaultRemote && b.name !== effectiveDefaultRemote) return -1;
+      if (b.name === effectiveDefaultRemote && a.name !== effectiveDefaultRemote) return 1;
+    }
+    return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+  });
 
   return (
     <div className="flex flex-col h-screen w-screen bg-[#18181b] text-zinc-100 select-none overflow-hidden font-sans">
@@ -2701,7 +2916,10 @@ function App() {
           </div>
         )}
         {/* LEFT SIDEBAR (SourceTree Style) */}
-        <aside className="w-56 bg-[#1b1b1e] border-r border-zinc-800 flex flex-col shrink-0 text-xs">
+        <aside
+          style={{ width: `${sidebarWidth}px` }}
+          className="bg-[#1b1b1e] flex flex-col shrink-0 text-xs overflow-hidden"
+        >
           <div className="p-3 border-b border-zinc-800/80 font-semibold text-zinc-400 uppercase tracking-wider text-[10px]">
             Explorer
           </div>
@@ -2745,125 +2963,187 @@ function App() {
 
             {/* LOCAL BRANCHES */}
             <div>
-              <div className="flex items-center justify-between text-zinc-400 font-medium px-2 py-1">
-                <span className="flex items-center space-x-1.5">
-                  <GitBranch size={13} className="text-purple-400" />
-                  <span>Local Branches ({localBranches.length})</span>
+              <div
+                onClick={() => toggleSidebarSection("local")}
+                className="flex items-center justify-between text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 rounded font-medium px-2 py-1 cursor-pointer select-none transition"
+              >
+                <span className="flex items-center space-x-1.5 min-w-0">
+                  {activeSidebarState.sections.local ? (
+                    <ChevronDown size={12} className="text-zinc-500 shrink-0" />
+                  ) : (
+                    <ChevronRight size={12} className="text-zinc-500 shrink-0" />
+                  )}
+                  <GitBranch size={13} className="text-purple-400 shrink-0" />
+                  <span className="truncate">Branches ({localBranches.length})</span>
                 </span>
               </div>
-              <div className="mt-1">
-                <BranchTree
-                  branches={localBranches}
-                  currentBranch={summary?.current_branch}
-                  onSelectBranch={handleSelectBranch}
-                  onCheckoutBranch={handleCheckoutLocalBranch}
-                  onDeleteBranch={handleDeleteLocalBranch}
-                  onMergeBranch={(b) => handleOpenMerge(b.name)}
-                />
-              </div>
+              {activeSidebarState.sections.local && (
+                <div className="mt-1">
+                  <BranchTree
+                    branches={localBranches}
+                    currentBranch={summary?.current_branch}
+                    onSelectBranch={handleSelectBranch}
+                    onCheckoutBranch={handleCheckoutLocalBranch}
+                    onDeleteBranch={handleDeleteLocalBranch}
+                    onMergeBranch={(b) => handleOpenMerge(b.name)}
+                    expandedPaths={activeSidebarState.localExpanded}
+                    onToggleFolder={(path) => toggleSidebarTreeFolder("localExpanded", path)}
+                  />
+                </div>
+              )}
             </div>
 
             {/* REMOTE BRANCHES & REPOSITORIES */}
             <div>
-              <div className="flex items-center justify-between text-zinc-400 font-medium px-2 py-1 group">
-                <span className="flex items-center space-x-1.5">
-                  <Cloud size={13} className="text-sky-400" />
-                  <span>Remote ({remotes.length})</span>
+              <div
+                onClick={() => toggleSidebarSection("remote")}
+                className="flex items-center justify-between text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 rounded font-medium px-2 py-1 group cursor-pointer select-none transition"
+              >
+                <span className="flex items-center space-x-1.5 min-w-0">
+                  {activeSidebarState.sections.remote ? (
+                    <ChevronDown size={12} className="text-zinc-500 shrink-0" />
+                  ) : (
+                    <ChevronRight size={12} className="text-zinc-500 shrink-0" />
+                  )}
+                  <Cloud size={13} className="text-sky-400 shrink-0" />
+                  <span className="truncate">Remote ({remotes.length})</span>
                 </span>
                 <button
                   type="button"
-                  onClick={() => setIsManageRemotesOpen(true)}
-                  className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-sky-400 transition cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsManageRemotesOpen(true);
+                  }}
+                  className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-sky-400 transition cursor-pointer shrink-0"
                   title="Manage / Add Remotes"
                 >
                   <Plus size={13} />
                 </button>
               </div>
 
-              <div className="mt-1">
-                {remotes.length === 0 ? (
-                  <div
-                    onClick={() => setIsManageRemotesOpen(true)}
-                    className="mx-2 my-1 p-2.5 rounded border border-dashed border-zinc-800 hover:border-zinc-700 bg-zinc-900/30 hover:bg-zinc-800/40 text-center cursor-pointer transition text-zinc-500 hover:text-sky-400"
-                  >
-                    <p className="text-[11px] font-medium flex items-center justify-center space-x-1">
-                      <Plus size={12} />
-                      <span>Add Remote</span>
-                    </p>
-                  </div>
-                ) : (
-                  <BranchTree
-                    branches={remoteBranches}
-                    currentBranch={summary?.current_branch}
-                    onSelectBranch={handleSelectBranch}
-                    onCheckoutRemoteBranch={handleCheckoutRemoteBranch}
-                    onDeleteRemoteBranch={handleDeleteRemoteBranch}
-                    onMergeBranch={(b) => handleOpenMerge(b.name)}
-                    isRemote={true}
-                    configuredRemotes={remotes.map((r) => r.name)}
-                  />
-                )}
-              </div>
+              {activeSidebarState.sections.remote && (
+                <div className="mt-1">
+                  {remotes.length === 0 ? (
+                    <div
+                      onClick={() => setIsManageRemotesOpen(true)}
+                      className="mx-2 my-1 p-2.5 rounded border border-dashed border-zinc-800 hover:border-zinc-700 bg-zinc-900/30 hover:bg-zinc-800/40 text-center cursor-pointer transition text-zinc-500 hover:text-sky-400"
+                    >
+                      <p className="text-[11px] font-medium flex items-center justify-center space-x-1">
+                        <Plus size={12} />
+                        <span>Add Remote</span>
+                      </p>
+                    </div>
+                  ) : (
+                    <BranchTree
+                      branches={remoteBranches}
+                      currentBranch={summary?.current_branch}
+                      onSelectBranch={handleSelectBranch}
+                      onCheckoutRemoteBranch={handleCheckoutRemoteBranch}
+                      onDeleteRemoteBranch={handleDeleteRemoteBranch}
+                      onMergeBranch={(b) => handleOpenMerge(b.name)}
+                      isRemote={true}
+                      configuredRemotes={remotes.map((r) => r.name)}
+                      expandedPaths={activeSidebarState.remoteExpanded}
+                      onToggleFolder={(path) => toggleSidebarTreeFolder("remoteExpanded", path)}
+                      defaultRemote={effectiveDefaultRemote}
+                      onSetDefaultRemote={handleSetDefaultRemote}
+                    />
+                  )}
+                </div>
+              )}
             </div>
 
             {/* TAGS */}
             <div>
-              <div className="flex items-center justify-between text-zinc-400 font-medium px-2 py-1 group">
-                <span className="flex items-center space-x-1.5">
-                  <Tag size={13} className="text-amber-400" />
-                  <span>Tags ({tags.length})</span>
+              <div
+                onClick={() => toggleSidebarSection("tags")}
+                className="flex items-center justify-between text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 rounded font-medium px-2 py-1 group cursor-pointer select-none transition"
+              >
+                <span className="flex items-center space-x-1.5 min-w-0">
+                  {activeSidebarState.sections.tags ? (
+                    <ChevronDown size={12} className="text-zinc-500 shrink-0" />
+                  ) : (
+                    <ChevronRight size={12} className="text-zinc-500 shrink-0" />
+                  )}
+                  <Tag size={13} className="text-amber-400 shrink-0" />
+                  <span className="truncate">Tags ({tags.length})</span>
                 </span>
                 <button
                   type="button"
-                  onClick={() => handleOpenCreateTag()}
-                  className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-amber-400 transition cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleOpenCreateTag();
+                  }}
+                  className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-amber-400 transition cursor-pointer shrink-0"
                   title="Create Tag"
                 >
                   <Plus size={13} />
                 </button>
               </div>
-              <div className="mt-1">
-                <TagList
-                  tags={tags}
-                  remotes={remotes}
-                  selectedTagName={activeView === "history" ? selectedTagName : null}
-                  onSelectTag={handleSelectTag}
-                  onPushTag={handlePushTag}
-                  onDeleteTag={handleDeleteTag}
-                  onDeleteRemoteTag={handleDeleteRemoteTag}
-                />
-              </div>
+              {activeSidebarState.sections.tags && (
+                <div className="mt-1">
+                  <TagList
+                    tags={tags}
+                    remotes={sortedRemotes}
+                    selectedTagName={activeView === "history" ? selectedTagName : null}
+                    onSelectTag={handleSelectTag}
+                    onPushTag={handlePushTag}
+                    onDeleteTag={handleDeleteTag}
+                    onDeleteRemoteTag={handleDeleteRemoteTag}
+                  />
+                </div>
+              )}
             </div>
 
             {/* STASHES */}
             <div>
-              <div className="flex items-center justify-between text-zinc-400 font-medium px-2 py-1 group">
-                <span className="flex items-center space-x-1.5">
-                  <Archive size={13} className="text-orange-400" />
-                  <span>Stashes ({stashes.length})</span>
+              <div
+                onClick={() => toggleSidebarSection("stashes")}
+                className="flex items-center justify-between text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 rounded font-medium px-2 py-1 group cursor-pointer select-none transition"
+              >
+                <span className="flex items-center space-x-1.5 min-w-0">
+                  {activeSidebarState.sections.stashes ? (
+                    <ChevronDown size={12} className="text-zinc-500 shrink-0" />
+                  ) : (
+                    <ChevronRight size={12} className="text-zinc-500 shrink-0" />
+                  )}
+                  <Archive size={13} className="text-orange-400 shrink-0" />
+                  <span className="truncate">Stashes ({stashes.length})</span>
                 </span>
                 <button
                   type="button"
-                  onClick={() => setIsStashModalOpen(true)}
-                  className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-orange-400 transition cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsStashModalOpen(true);
+                  }}
+                  className="p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-orange-400 transition cursor-pointer shrink-0"
                   title="Stash Changes"
                 >
                   <Plus size={13} />
                 </button>
               </div>
-              <div className="mt-1">
-                <StashList
-                  stashes={stashes}
-                  selectedStash={activeView === "stash" ? selectedStash : null}
-                  onSelectStash={handleSelectStash}
-                  onApplyStash={handleApplyStash}
-                  onPopStash={handlePopStash}
-                  onDropStash={handleDropStash}
-                />
-              </div>
+              {activeSidebarState.sections.stashes && (
+                <div className="mt-1">
+                  <StashList
+                    stashes={stashes}
+                    selectedStash={activeView === "stash" ? selectedStash : null}
+                    onSelectStash={handleSelectStash}
+                    onApplyStash={handleApplyStash}
+                    onPopStash={handlePopStash}
+                    onDropStash={handleDropStash}
+                  />
+                </div>
+              )}
             </div>
           </div>
         </aside>
+
+        {/* SIDEBAR RESIZER HANDLE */}
+        <div
+          onMouseDown={handleSidebarResizeStart}
+          className="w-1 h-full bg-zinc-800 hover:bg-sky-500 active:bg-sky-400 cursor-col-resize shrink-0 transition-colors z-20"
+          title="Drag to resize sidebar"
+        />
 
         {/* RIGHT AREA: CONDITIONAL VIEW */}
         {activeView === "working_copy" ? (
@@ -3099,10 +3379,18 @@ function App() {
                     return (
                       <tr
                         key={c.hash}
+                        ref={(el) => {
+                          if (el) {
+                            commitRowRefs.current.set(c.hash, el);
+                          } else {
+                            commitRowRefs.current.delete(c.hash);
+                          }
+                        }}
                         onClick={() => {
                           if (isUncommitted) {
                             setActiveView("working_copy");
                           } else {
+                            setSelectedTagName(null);
                             setSelectedCommit(c);
                           }
                         }}
@@ -3367,7 +3655,7 @@ function App() {
         onClose={() => setIsPullOpen(false)}
         repoPath={repoPath}
         currentBranch={summary?.current_branch || null}
-        remotes={remotes}
+        remotes={sortedRemotes}
         remoteBranches={remoteBranches}
         onSuccess={(output) => {
           refreshAll();
@@ -3387,7 +3675,7 @@ function App() {
         repoPath={repoPath}
         currentBranch={summary?.current_branch || null}
         localBranches={localBranches}
-        remotes={remotes}
+        remotes={sortedRemotes}
         aheadCount={aheadBehind.ahead}
         onSuccess={(output) => {
           refreshAll();
@@ -3405,7 +3693,9 @@ function App() {
         isOpen={isManageRemotesOpen}
         onClose={() => setIsManageRemotesOpen(false)}
         repoPath={repoPath}
-        remotes={remotes}
+        remotes={sortedRemotes}
+        defaultRemote={effectiveDefaultRemote}
+        onSetDefaultRemote={handleSetDefaultRemote}
         onRefresh={() => {
           refreshAll();
         }}

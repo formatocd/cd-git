@@ -88,24 +88,6 @@ export const TagList: React.FC<TagListProps> = ({
               />
               <span className="truncate font-medium">{tag.name}</span>
             </div>
-            <div className="flex items-center space-x-1.5 ml-2 shrink-0">
-              {shortHash && (
-                <span className="font-mono text-[10px] text-zinc-500">
-                  {shortHash}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onDeleteTag(tag);
-                }}
-                className="p-0.5 rounded text-zinc-500 hover:text-red-400 hover:bg-red-950/40 transition cursor-pointer"
-                title={`Delete tag '${tag.name}'`}
-              >
-                <Trash2 size={12} />
-              </button>
-            </div>
           </div>
         );
       })}
@@ -116,11 +98,18 @@ export const TagList: React.FC<TagListProps> = ({
           className="fixed z-50 w-52 bg-zinc-900 border border-zinc-700 rounded-md shadow-2xl py-1 text-xs text-zinc-200"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-3 py-1.5 text-[10px] text-zinc-500 border-b border-zinc-800 font-mono truncate flex items-center justify-between">
-            <span className="truncate">{contextMenu.tag.name}</span>
-            {contextMenu.tag.is_annotated && (
-              <span className="text-amber-400/80 ml-1 shrink-0">annotated</span>
-            )}
+          <div className="px-3 py-1.5 text-[10px] text-zinc-500 border-b border-zinc-800 font-mono truncate flex items-center justify-between gap-2">
+            <span className="truncate text-zinc-300">{contextMenu.tag.name}</span>
+            <span className="shrink-0 flex items-center space-x-1.5">
+              {contextMenu.tag.target_hash && (
+                <span className="text-zinc-500">
+                  {contextMenu.tag.target_hash.slice(0, 7)}
+                </span>
+              )}
+              {contextMenu.tag.is_annotated && (
+                <span className="text-amber-400/80">annotated</span>
+              )}
+            </span>
           </div>
 
           <button
