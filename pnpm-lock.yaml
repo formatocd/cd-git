@@ -8,6 +8,27 @@ importers:
 
   .:
     dependencies:
+      '@fontsource-variable/inter':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource-variable/jetbrains-mono':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/comic-mono':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/ibm-plex-mono':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/noto-sans-mono':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/roboto-mono':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/ubuntu-mono':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@tauri-apps/api':
         specifier: ^2.13.0
         version: 2.13.0
@@ -50,6 +71,27 @@ importers:
         version: 8.4.4(jiti@2.7.0)
 
 packages:
+
+  '@fontsource-variable/inter@6.0.0':
+    resolution: {integrity: sha512-sMmOXLk3u91uicB3uoUosbHxmCsVDkUmoLLWerjtW84E7GM7+l7UWnL88QpLGBu+Q+LSVGRUAke1POLzaTCFng==}
+
+  '@fontsource-variable/jetbrains-mono@6.0.0':
+    resolution: {integrity: sha512-AT+eaG6UbSPcSRfaavnNI7qQMYWUW8lZEOM88VXM5LnTjCyIcLEkQvq8SK2/tvMpSUnBB3m40Ac6WoqhVR4eXg==}
+
+  '@fontsource/comic-mono@6.0.0':
+    resolution: {integrity: sha512-kGIgxIzMSXXOK2Zu76FoEicz7DmXTQiuvnIGgnRUeNRPVwEg/9Dmpzm9193lduVSoqNXdwWaM+bFQuHqOMdErQ==}
+
+  '@fontsource/ibm-plex-mono@6.0.0':
+    resolution: {integrity: sha512-tx9ksbWJzCJLroqro+mscU1O82pkhY1EnMmzToY6GPJ+wmVPYiQfgykYzzk/XX59PP0PexpbpDZANHbidMAsQw==}
+
+  '@fontsource/noto-sans-mono@6.0.0':
+    resolution: {integrity: sha512-hAJ4vYuXTG08JKiT9FTMsaLPjWh4T0tn5lJ0waxMVhsQKMP0rn1+8hnx1/IVpnQlCSH5oe5RgIEvmrxS9hTaqg==}
+
+  '@fontsource/roboto-mono@6.0.0':
+    resolution: {integrity: sha512-r15o4ezbdDIpvEJM2VFgVzn4egPGhEbl+gaAtj2e//+fgKrF03uTFXUg+X9ypdVJoAQGPwYaJ+38wp5RP9Spyg==}
+
+  '@fontsource/ubuntu-mono@6.0.0':
+    resolution: {integrity: sha512-0p/e41ypqHJxhC65Sd9B0jo+xTJfbiSiN+8/4cl1egBPJPzqrL+I1NO/0FYN6VvQtlHTdU6eaEIaFw0DppeHSA==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -714,6 +756,20 @@ packages:
         optional: true
 
 snapshots:
+
+  '@fontsource-variable/inter@6.0.0': {}
+
+  '@fontsource-variable/jetbrains-mono@6.0.0': {}
+
+  '@fontsource/comic-mono@6.0.0': {}
+
+  '@fontsource/ibm-plex-mono@6.0.0': {}
+
+  '@fontsource/noto-sans-mono@6.0.0': {}
+
+  '@fontsource/roboto-mono@6.0.0': {}
+
+  '@fontsource/ubuntu-mono@6.0.0': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:

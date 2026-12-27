@@ -4,6 +4,7 @@ import {
   isGitRepo,
   openRepository,
   getCommitGraph,
+  findCommitIndex,
   getBranches,
   getCommitFiles,
   getCommitFileDiff,
@@ -126,6 +127,51 @@ interface RecentRepo {
 }
 
 type ThemeMode = "dark" | "light" | "system";
+type MonoFontId =
+  | "jetbrains-mono"
+  | "noto-mono"
+  | "roboto-mono"
+  | "comic-mono"
+  | "ubuntu-mono"
+  | "ibm-plex-mono";
+
+const MONO_FONT_OPTIONS: ReadonlyArray<{
+  id: MonoFontId;
+  label: string;
+  family: string;
+}> = [
+  {
+    id: "jetbrains-mono",
+    label: "JetBrains Mono",
+    family: '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace',
+  },
+  {
+    id: "noto-mono",
+    label: "Noto Mono",
+    family: '"Noto Sans Mono", ui-monospace, monospace',
+  },
+  {
+    id: "roboto-mono",
+    label: "Roboto Mono",
+    family: '"Roboto Mono", ui-monospace, monospace',
+  },
+  {
+    id: "comic-mono",
+    label: "Comic Mono",
+    family: '"Comic Mono", ui-monospace, monospace',
+  },
+  {
+    id: "ubuntu-mono",
+    label: "Ubuntu Mono",
+    family: '"Ubuntu Mono", ui-monospace, monospace',
+  },
+  {
+    id: "ibm-plex-mono",
+    label: "IBM Plex Mono",
+    family: '"IBM Plex Mono", ui-monospace, monospace',
+  },
+];
+
 type HistoryColumnId = "graph" | "description" | "hash" | "author" | "date";
 type SidebarSectionKey = "local" | "remote" | "tags" | "stashes";
 
@@ -183,6 +229,7 @@ const STORAGE_TABS_KEY = IS_DEV ? "cdgit.dev.openTabs" : "easygit.openTabs";
 const STORAGE_ACTIVE_KEY = IS_DEV ? "cdgit.dev.activeRepoPath" : "easygit.activeRepoPath";
 const STORAGE_RECENT_KEY = IS_DEV ? "cdgit.dev.recentRepos" : "easygit.recentRepos";
 const STORAGE_THEME_KEY = IS_DEV ? "cdgit.dev.theme" : "cdgit.theme";
+const STORAGE_MONO_FONT_KEY = IS_DEV ? "cdgit.dev.monoFont" : "cdgit.monoFont";
 const STORAGE_GRAPH_ORDER_KEY = IS_DEV ? "cdgit.dev.graphOrder" : "cdgit.graphOrder";
 const STORAGE_GRAPH_LANES_KEY = IS_DEV ? "cdgit.dev.graphLanes" : "cdgit.graphLanes";
 const STORAGE_HISTORY_COLUMNS_KEY = IS_DEV ? "cdgit.dev.historyColumns" : "cdgit.historyColumns";
@@ -193,6 +240,10 @@ const STORAGE_SIDEBAR_WIDTH_KEY = IS_DEV ? "cdgit.dev.sidebarWidth" : "cdgit.sid
 const DEFAULT_SIDEBAR_WIDTH = 224;
 const MIN_SIDEBAR_WIDTH = 170;
 const MAX_SIDEBAR_WIDTH = 520;
+const HISTORY_ROW_HEIGHT = 20;
+const HISTORY_OVERSCAN = 15;
+const INITIAL_COMMIT_LIMIT = 200;
+const COMMIT_PAGE_STEP = 300;
 
 function getRepoFolderName(repoPath: string): string {
   const cleaned = repoPath.replace(/[\\/]+$/, "");
@@ -223,6 +274,29 @@ function App() {
     return "dark";
   });
 
+  const [monoFont, setMonoFont] = useState<MonoFontId>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_MONO_FONT_KEY);
+      if (MONO_FONT_OPTIONS.some((opt) => opt.id === saved)) {
+        return saved as MonoFontId;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return "jetbrains-mono";
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_MONO_FONT_KEY, monoFont);
+    } catch {
+      // ignore storage errors
+    }
+    const selected =
+      MONO_FONT_OPTIONS.find((opt) => opt.id === monoFont) ?? MONO_FONT_OPTIONS[0];
+    document.documentElement.style.setProperty("--app-mono-font", selected.family);
+  }, [monoFont]);
+
   const [graphOrder, setGraphOrder] = useState<GraphOrder>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_GRAPH_ORDER_KEY);
@@ -249,17 +323,30 @@ function App() {
   });
   const graphLanesRef = useRef<GraphLanesMode>(graphLanes);
 
+  const historyScrollRef = useRef<HTMLDivElement | null>(null);
+  const commitLimitRef = useRef<number>(INITIAL_COMMIT_LIMIT);
+  const isLoadingMoreCommitsRef = useRef<boolean>(false);
+  const [hasMoreCommits, setHasMoreCommits] = useState<boolean>(true);
+  const [isLoadingMoreCommits, setIsLoadingMoreCommits] = useState<boolean>(false);
+  const [historyScrollTop, setHistoryScrollTop] = useState<number>(0);
+  const [historyViewportHeight, setHistoryViewportHeight] = useState<number>(500);
+  const [scrollTargetHash, setScrollTargetHash] = useState<string | null>(null);
+  const [jumpingTarget, setJumpingTarget] = useState<{ label: string; tagName?: string } | null>(null);
+
   const reloadGraphOnly = async (nextOrder: GraphOrder, nextLanes: GraphLanesMode) => {
     const targetPath = activeRepoPathRef.current;
     if (!targetPath) return;
     try {
-      const repoCommits = await getCommitGraph(targetPath, 100, nextOrder, nextLanes === "compact");
+      const requestedLimit = commitLimitRef.current;
+      const repoCommits = await getCommitGraph(targetPath, requestedLimit, nextOrder, nextLanes === "compact");
       if (
         activeRepoPathRef.current === targetPath &&
         graphOrderRef.current === nextOrder &&
         graphLanesRef.current === nextLanes
       ) {
         setCommits(repoCommits);
+        const realCount = repoCommits.filter((c) => c.hash !== "uncommitted").length;
+        setHasMoreCommits(realCount >= requestedLimit);
       }
     } catch (err) {
       setError(String(err));
@@ -710,10 +797,12 @@ function App() {
     setMissingActiveRepoError(null);
 
     try {
+      commitLimitRef.current = INITIAL_COMMIT_LIMIT;
+      setHasMoreCommits(true);
       const repoSummary = await openRepository(path);
       const [repoBranches, repoCommits, repoRemotes, ab, repoStashes, repoTags] = await Promise.all([
         getBranches(path),
-        getCommitGraph(path, 100, graphOrderRef.current, graphLanesRef.current === "compact"),
+        getCommitGraph(path, INITIAL_COMMIT_LIMIT, graphOrderRef.current, graphLanesRef.current === "compact"),
         getRemotes(path).catch(() => []),
         getAheadBehind(path).catch(() => ({ ahead: 0, behind: 0 })),
         getStashes(path).catch(() => []),
@@ -723,6 +812,13 @@ function App() {
       // Ignore stale load if user already switched to another tab
       if (activeRepoPathRef.current !== path) {
         return false;
+      }
+
+      const realCount = repoCommits.filter((c) => c.hash !== "uncommitted").length;
+      setHasMoreCommits(realCount >= INITIAL_COMMIT_LIMIT);
+      setHistoryScrollTop(0);
+      if (historyScrollRef.current) {
+        historyScrollRef.current.scrollTop = 0;
       }
 
       setSummary(repoSummary);
@@ -1238,10 +1334,11 @@ function App() {
 
     const promise = (async () => {
       try {
+        const requestedLimit = commitLimitRef.current;
         const [repoSummary, repoBranches, repoCommits, repoRemotes, ab, repoStashes, repoTags] = await Promise.all([
           openRepository(targetPath),
           getBranches(targetPath),
-          getCommitGraph(targetPath, 100, graphOrderRef.current, graphLanesRef.current === "compact"),
+          getCommitGraph(targetPath, requestedLimit, graphOrderRef.current, graphLanesRef.current === "compact"),
           getRemotes(targetPath).catch(() => []),
           getAheadBehind(targetPath).catch(() => ({ ahead: 0, behind: 0 })),
           getStashes(targetPath).catch(() => []),
@@ -1252,6 +1349,9 @@ function App() {
         if (activeRepoPathRef.current !== targetPath) {
           return;
         }
+
+        const realCount = repoCommits.filter((c) => c.hash !== "uncommitted").length;
+        setHasMoreCommits(realCount >= requestedLimit);
 
         setSummary(repoSummary);
         setBranches(repoBranches);
@@ -1568,20 +1668,79 @@ function App() {
     }
   };
 
-  const commitRowRefs = useRef<Map<string, HTMLTableRowElement>>(new Map());
-  const [scrollTargetHash, setScrollTargetHash] = useState<string | null>(null);
+  useEffect(() => {
+    const el = historyScrollRef.current;
+    if (!el || activeView !== "history") return;
+    const updateHeight = () => {
+      setHistoryViewportHeight(el.clientHeight || 500);
+    };
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [activeView, selectedCommit !== null]);
 
   useEffect(() => {
     if (activeView !== "history" || !scrollTargetHash) return;
-    const row = commitRowRefs.current.get(scrollTargetHash);
-    if (row) {
-      row.scrollIntoView({ behavior: "smooth", block: "center" });
+    const idx = commits.findIndex((c) => c.hash === scrollTargetHash);
+    const container = historyScrollRef.current;
+    if (idx !== -1 && container) {
+      const headerHeight = 26;
+      const targetTop = Math.max(
+        0,
+        idx * HISTORY_ROW_HEIGHT -
+          Math.max(0, (container.clientHeight - headerHeight) / 2) +
+          HISTORY_ROW_HEIGHT / 2,
+      );
+      container.scrollTo({ top: targetTop, behavior: "smooth" });
+      setHistoryScrollTop(targetTop);
       setScrollTargetHash(null);
     }
   }, [activeView, scrollTargetHash, commits]);
 
+  const loadMoreCommits = useCallback(async () => {
+    const targetPath = activeRepoPathRef.current;
+    if (!targetPath || isLoadingMoreCommitsRef.current || !hasMoreCommits) return;
+    isLoadingMoreCommitsRef.current = true;
+    setIsLoadingMoreCommits(true);
+    const nextLimit = commitLimitRef.current + COMMIT_PAGE_STEP;
+    try {
+      const moreCommits = await getCommitGraph(
+        targetPath,
+        nextLimit,
+        graphOrderRef.current,
+        graphLanesRef.current === "compact",
+      );
+      if (activeRepoPathRef.current !== targetPath) return;
+      commitLimitRef.current = nextLimit;
+      setCommits(moreCommits);
+      const realCount = moreCommits.filter((c) => c.hash !== "uncommitted").length;
+      setHasMoreCommits(realCount >= nextLimit);
+    } catch (err) {
+      console.error("Failed to load more commits:", err);
+    } finally {
+      isLoadingMoreCommitsRef.current = false;
+      setIsLoadingMoreCommits(false);
+    }
+  }, [hasMoreCommits]);
+
+  const handleHistoryScroll = useCallback(
+    (e: React.UIEvent<HTMLDivElement>) => {
+      const el = e.currentTarget;
+      setHistoryScrollTop(el.scrollTop);
+      if (
+        hasMoreCommits &&
+        !isLoadingMoreCommitsRef.current &&
+        el.scrollHeight - el.scrollTop - el.clientHeight < 300
+      ) {
+        void loadMoreCommits();
+      }
+    },
+    [hasMoreCommits, loadMoreCommits],
+  );
+
   const jumpToCommitHash = useCallback(
-    async (targetHash: string) => {
+    async (targetHash: string, label?: string, tagName?: string) => {
       if (!targetHash) return;
       setActiveView("history");
 
@@ -1600,40 +1759,58 @@ function App() {
         return;
       }
 
-      // If not in the currently loaded window, try loading deeper history
       const targetPath = activeRepoPathRef.current;
       if (!targetPath) return;
+      isLoadingMoreCommitsRef.current = true;
+      setIsLoadingMoreCommits(true);
+      setJumpingTarget({ label: label || targetHash.slice(0, 7), tagName });
       try {
+        const commitIdx = await findCommitIndex(
+          targetPath,
+          targetHash,
+          graphOrderRef.current,
+        );
+        if (activeRepoPathRef.current !== targetPath) return;
+        if (commitIdx === null) {
+          showToast(
+            `Commit ${targetHash.slice(0, 7)} was not found in repository history`,
+            "error",
+            3000,
+          );
+          return;
+        }
+        const neededLimit = Math.max(commitLimitRef.current, commitIdx + 100);
         const deeperCommits = await getCommitGraph(
           targetPath,
-          1000,
+          neededLimit,
           graphOrderRef.current,
           graphLanesRef.current === "compact",
         );
         if (activeRepoPathRef.current !== targetPath) return;
+        commitLimitRef.current = neededLimit;
         setCommits(deeperCommits);
+        const realCount = deeperCommits.filter((c) => c.hash !== "uncommitted").length;
+        setHasMoreCommits(realCount >= neededLimit);
         const deeperMatch = findMatch(deeperCommits);
         if (deeperMatch) {
           setSelectedCommit(deeperMatch);
           setScrollTargetHash(deeperMatch.hash);
-        } else {
-          showToast(
-            `Commit ${targetHash.slice(0, 7)} is older than the last 1000 commits`,
-            "error",
-            3000,
-          );
         }
       } catch (err) {
         setError(String(err));
+      } finally {
+        isLoadingMoreCommitsRef.current = false;
+        setIsLoadingMoreCommits(false);
+        setJumpingTarget(null);
       }
     },
-    [commits],
+    [commits, showToast],
   );
 
   const handleSelectTag = (tag: TagInfo) => {
     setSelectedTagName(tag.name);
     if (tag.target_hash) {
-      void jumpToCommitHash(tag.target_hash);
+      void jumpToCommitHash(tag.target_hash, tag.name, tag.name);
     } else {
       setActiveView("history");
     }
@@ -2186,7 +2363,7 @@ function App() {
     (branch: Branch) => {
       setSelectedTagName(null);
       if (branch.target_hash) {
-        void jumpToCommitHash(branch.target_hash);
+        void jumpToCommitHash(branch.target_hash, branch.name);
       } else {
         setActiveView("history");
       }
@@ -2595,29 +2772,16 @@ function App() {
                 setIsRepoMenuOpen(false);
                 setIsThemeMenuOpen((v) => !v);
               }}
-              className="flex items-center space-x-1 px-1.5 py-1.5 rounded text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition cursor-pointer"
-              title={`Theme: ${
-                themeMode === "dark"
-                  ? "Dark"
-                  : themeMode === "light"
-                    ? "Light"
-                    : "System"
-              }`}
+              className="flex items-center justify-center p-1.5 rounded text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition cursor-pointer"
+              title="Appearance & Settings"
             >
-              {themeMode === "dark" ? (
-                <Moon size={15} className="text-sky-400" />
-              ) : themeMode === "light" ? (
-                <Sun size={15} className="text-amber-400" />
-              ) : (
-                <Monitor size={15} className="text-emerald-400" />
-              )}
-              <ChevronDown size={11} className="text-zinc-400" />
+              <Settings size={15} className="text-zinc-400 hover:text-sky-400 transition-colors" />
             </button>
 
             {isThemeMenuOpen && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="absolute right-0 top-full mt-1.5 w-36 bg-zinc-900 border border-zinc-700 rounded-md shadow-2xl py-1 z-50 text-xs text-zinc-200"
+                className="absolute right-0 top-full mt-1.5 w-52 bg-zinc-900 border border-zinc-700 rounded-md shadow-2xl py-1 z-50 text-xs text-zinc-200"
               >
                 <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
                   Theme
@@ -2636,7 +2800,6 @@ function App() {
                       type="button"
                       onClick={() => {
                         setThemeMode(opt.id);
-                        setIsThemeMenuOpen(false);
                       }}
                       className={`w-full text-left px-3 py-1.5 hover:bg-zinc-800 flex items-center justify-between cursor-pointer transition-colors ${
                         active ? "text-sky-300 font-semibold bg-zinc-800/50" : ""
@@ -2647,6 +2810,30 @@ function App() {
                         <span>{opt.label}</span>
                       </span>
                       {active && <CheckCircle2 size={12} className="text-sky-400 shrink-0" />}
+                    </button>
+                  );
+                })}
+
+                <div className="mt-1 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 border-y border-zinc-800">
+                  Monospace Font
+                </div>
+                {MONO_FONT_OPTIONS.map((opt) => {
+                  const active = monoFont === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setMonoFont(opt.id);
+                      }}
+                      className={`w-full text-left px-3 py-1.5 hover:bg-zinc-800 flex items-center justify-between cursor-pointer transition-colors ${
+                        active ? "text-sky-300 font-semibold bg-zinc-800/50" : ""
+                      }`}
+                    >
+                      <span style={{ fontFamily: opt.family }} className="truncate">
+                        {opt.label}
+                      </span>
+                      {active && <CheckCircle2 size={12} className="text-sky-400 shrink-0 ml-2" />}
                     </button>
                   );
                 })}
@@ -3086,6 +3273,7 @@ function App() {
                     tags={tags}
                     remotes={sortedRemotes}
                     selectedTagName={activeView === "history" ? selectedTagName : null}
+                    loadingTagName={jumpingTarget?.tagName ?? null}
                     onSelectTag={handleSelectTag}
                     onPushTag={handlePushTag}
                     onDeleteTag={handleDeleteTag}
@@ -3251,9 +3439,19 @@ function App() {
 
             {/* HISTORY GRAPH TOOLBAR */}
             <div className="px-3 py-1 bg-[#18181b] border-b border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400 shrink-0">
-              <span className="font-medium text-zinc-400">
-                History
-              </span>
+              <div className="flex items-center space-x-2.5 min-w-0">
+                <span className="font-medium text-zinc-400 shrink-0">
+                  History
+                </span>
+                {jumpingTarget && (
+                  <span className="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[10px] truncate">
+                    <RefreshCw size={11} className="animate-spin shrink-0" />
+                    <span className="truncate">
+                      Loading history to &apos;{jumpingTarget.label}&apos;...
+                    </span>
+                  </span>
+                )}
+              </div>
               <div className="flex items-center space-x-3">
                 <div className="flex items-center space-x-1.5">
                   <span className="text-zinc-500">Order:</span>
@@ -3317,8 +3515,12 @@ function App() {
               </div>
             </div>
 
-            {/* COMMIT GRAPH TABLE (Occupies remaining vertical space, 50% by default) */}
-            <div className="flex-1 min-h-0 overflow-auto">
+            {/* COMMIT GRAPH TABLE (Virtualized, occupies remaining vertical space) */}
+            <div
+              ref={historyScrollRef}
+              onScroll={handleHistoryScroll}
+              className="flex-1 min-h-0 overflow-auto"
+            >
               <table
                 className="border-collapse text-left text-xs table-fixed"
                 style={{
@@ -3373,132 +3575,166 @@ function App() {
                   </tr>
                 </thead>
                 <tbody className="font-normal">
-                  {commits.map((c) => {
-                    const isUncommitted = c.hash === "uncommitted";
-                    const isSelected = selectedCommit?.hash === c.hash;
-                    return (
-                      <tr
-                        key={c.hash}
-                        ref={(el) => {
-                          if (el) {
-                            commitRowRefs.current.set(c.hash, el);
-                          } else {
-                            commitRowRefs.current.delete(c.hash);
-                          }
-                        }}
-                        onClick={() => {
-                          if (isUncommitted) {
-                            setActiveView("working_copy");
-                          } else {
-                            setSelectedTagName(null);
-                            setSelectedCommit(c);
-                          }
-                        }}
-                        onContextMenu={(e) => {
-                          if (isUncommitted) return;
-                          e.preventDefault();
-                          e.stopPropagation();
-                          const menuWidth = 230;
-                          const menuHeight = 270;
-                          const x = Math.min(e.clientX, window.innerWidth - menuWidth - 8);
-                          const y = Math.min(e.clientY, window.innerHeight - menuHeight - 8);
-                          setCommitContextMenu({ x, y, commit: c });
-                        }}
-                        className={`cursor-pointer transition-colors ${
-                          isSelected
-                            ? "bg-blue-600/20 text-zinc-100"
-                            : isUncommitted
-                            ? "hover:bg-amber-950/20 text-amber-300"
-                            : "hover:bg-zinc-800/50 text-zinc-300"
-                        }`}
-                        style={{ height: "20px" }}
-                      >
-                        {historyColumns.map((colId) => {
-                          switch (colId) {
-                            case "graph":
-                              return (
-                                <td key={colId} className="p-0 align-middle overflow-hidden">
-                                  <GraphCell
-                                    node_col={c.node_col}
-                                    color_index={c.color_index}
-                                    max_col={c.max_col}
-                                    segments={c.segments}
-                                    isSelected={isSelected}
-                                    isUncommitted={isUncommitted}
-                                  />
-                                </td>
-                              );
-                            case "description":
-                              return (
-                                <td key={colId} className="py-0 px-2.5 truncate font-normal leading-tight">
-                                  <div className="flex items-center space-x-1.5 overflow-hidden">
-                                    {isUncommitted ? (
-                                      <span className="font-semibold text-amber-400 italic flex items-center space-x-1.5">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
-                                        <span>Uncommitted changes</span>
-                                      </span>
-                                    ) : (
-                                      <>
-                                        {c.refs.map((ref) => {
-                                          const isTag = ref.startsWith("tag: ");
-                                          const displayRef = isTag ? ref.slice(5) : ref;
-                                          return (
-                                            <span
-                                              key={ref}
-                                              className={`text-[9px] leading-none px-1.5 py-[1px] rounded-full font-semibold shrink-0 inline-flex items-center space-x-1 ${
-                                                ref.includes("HEAD")
-                                                  ? "bg-sky-500/20 text-sky-300 border border-sky-500/40"
-                                                  : isTag
-                                                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                                                  : ref.includes("origin/")
-                                                  ? "bg-purple-500/20 text-purple-300 border border-purple-500/40"
-                                                  : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                                              }`}
-                                            >
-                                              {isTag && <Tag size={9} className="shrink-0" />}
-                                              <span>{displayRef}</span>
-                                            </span>
-                                          );
-                                        })}
-                                        <span className="truncate">{c.summary}</span>
-                                      </>
-                                    )}
-                                  </div>
-                                </td>
-                              );
-                            case "hash":
-                              return (
-                                <td key={colId} className="py-0 px-2.5 font-mono text-zinc-400 text-[11px] truncate leading-tight">
-                                  {isUncommitted ? "—" : c.short_hash}
-                                </td>
-                              );
-                            case "author": {
-                              const authorDisplay = isUncommitted
-                                ? "—"
-                                : c.author_email
-                                ? `${c.author_name} <${c.author_email}>`
-                                : c.author_name;
-                              return (
-                                <td
-                                  key={colId}
-                                  className="py-0 px-2.5 truncate text-zinc-400 text-[11px] leading-tight"
-                                  title={isUncommitted ? undefined : authorDisplay}
-                                >
-                                  {authorDisplay}
-                                </td>
-                              );
-                            }
-                            case "date":
-                              return (
-                                <td key={colId} className="py-0 px-2.5 text-zinc-500 text-[11px] truncate leading-tight">
-                                  {isUncommitted ? "—" : formatDate(c.timestamp)}
-                                </td>
-                              );
-                          }
-                        })}
-                      </tr>
+                  {(() => {
+                    const totalRows = commits.length;
+                    const startIndex = Math.max(
+                      0,
+                      Math.floor(historyScrollTop / HISTORY_ROW_HEIGHT) - HISTORY_OVERSCAN,
                     );
-                  })}
+                    const visibleCount =
+                      Math.ceil(historyViewportHeight / HISTORY_ROW_HEIGHT) + HISTORY_OVERSCAN * 2;
+                    const endIndex = Math.min(totalRows, startIndex + visibleCount);
+                    const topSpacerHeight = startIndex * HISTORY_ROW_HEIGHT;
+                    const bottomSpacerHeight = Math.max(
+                      0,
+                      (totalRows - endIndex) * HISTORY_ROW_HEIGHT,
+                    );
+                    const visibleCommits = commits.slice(startIndex, endIndex);
+
+                    return (
+                      <>
+                        {topSpacerHeight > 0 && (
+                          <tr aria-hidden="true" style={{ height: `${topSpacerHeight}px` }}>
+                            <td colSpan={historyColumns.length} className="p-0 border-0" />
+                          </tr>
+                        )}
+                        {visibleCommits.map((c) => {
+                          const isUncommitted = c.hash === "uncommitted";
+                          const isSelected = selectedCommit?.hash === c.hash;
+                          return (
+                            <tr
+                              key={c.hash}
+                              onClick={() => {
+                                if (isUncommitted) {
+                                  setActiveView("working_copy");
+                                } else {
+                                  setSelectedTagName(null);
+                                  setSelectedCommit(c);
+                                }
+                              }}
+                              onContextMenu={(e) => {
+                                if (isUncommitted) return;
+                                e.preventDefault();
+                                e.stopPropagation();
+                                const menuWidth = 230;
+                                const menuHeight = 270;
+                                const x = Math.min(e.clientX, window.innerWidth - menuWidth - 8);
+                                const y = Math.min(e.clientY, window.innerHeight - menuHeight - 8);
+                                setCommitContextMenu({ x, y, commit: c });
+                              }}
+                              className={`cursor-pointer transition-colors ${
+                                isSelected
+                                  ? "bg-blue-600/20 text-zinc-100"
+                                  : isUncommitted
+                                  ? "hover:bg-amber-950/20 text-amber-300"
+                                  : "hover:bg-zinc-800/50 text-zinc-300"
+                              }`}
+                              style={{ height: `${HISTORY_ROW_HEIGHT}px` }}
+                            >
+                              {historyColumns.map((colId) => {
+                                switch (colId) {
+                                  case "graph":
+                                    return (
+                                      <td key={colId} className="p-0 align-middle overflow-hidden">
+                                        <GraphCell
+                                          node_col={c.node_col}
+                                          color_index={c.color_index}
+                                          max_col={c.max_col}
+                                          segments={c.segments}
+                                          isSelected={isSelected}
+                                          isUncommitted={isUncommitted}
+                                        />
+                                      </td>
+                                    );
+                                  case "description":
+                                    return (
+                                      <td key={colId} className="py-0 px-2.5 truncate font-normal leading-tight">
+                                        <div className="flex items-center space-x-1.5 overflow-hidden">
+                                          {isUncommitted ? (
+                                            <span className="font-semibold text-amber-400 italic flex items-center space-x-1.5">
+                                              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                                              <span>Uncommitted changes</span>
+                                            </span>
+                                          ) : (
+                                            <>
+                                              {c.refs.map((ref) => {
+                                                const isTag = ref.startsWith("tag: ");
+                                                const displayRef = isTag ? ref.slice(5) : ref;
+                                                return (
+                                                  <span
+                                                    key={ref}
+                                                    className={`text-[9px] leading-none px-1.5 py-[1px] rounded-full font-semibold shrink-0 inline-flex items-center space-x-1 ${
+                                                      ref.includes("HEAD")
+                                                        ? "bg-sky-500/20 text-sky-300 border border-sky-500/40"
+                                                        : isTag
+                                                        ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                                                        : ref.includes("origin/")
+                                                        ? "bg-purple-500/20 text-purple-300 border border-purple-500/40"
+                                                        : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                                                    }`}
+                                                  >
+                                                    {isTag && <Tag size={9} className="shrink-0" />}
+                                                    <span>{displayRef}</span>
+                                                  </span>
+                                                );
+                                              })}
+                                              <span className="truncate">{c.summary}</span>
+                                            </>
+                                          )}
+                                        </div>
+                                      </td>
+                                    );
+                                  case "hash":
+                                    return (
+                                      <td key={colId} className="py-0 px-2.5 font-mono text-zinc-400 text-[11px] truncate leading-tight">
+                                        {isUncommitted ? "—" : c.short_hash}
+                                      </td>
+                                    );
+                                  case "author": {
+                                    const authorDisplay = isUncommitted
+                                      ? "—"
+                                      : c.author_email
+                                      ? `${c.author_name} <${c.author_email}>`
+                                      : c.author_name;
+                                    return (
+                                      <td
+                                        key={colId}
+                                        className="py-0 px-2.5 truncate text-zinc-400 text-[11px] leading-tight"
+                                        title={isUncommitted ? undefined : authorDisplay}
+                                      >
+                                        {authorDisplay}
+                                      </td>
+                                    );
+                                  }
+                                  case "date":
+                                    return (
+                                      <td key={colId} className="py-0 px-2.5 text-zinc-500 text-[11px] truncate leading-tight">
+                                        {isUncommitted ? "—" : formatDate(c.timestamp)}
+                                      </td>
+                                    );
+                                }
+                              })}
+                            </tr>
+                          );
+                        })}
+                        {bottomSpacerHeight > 0 && (
+                          <tr aria-hidden="true" style={{ height: `${bottomSpacerHeight}px` }}>
+                            <td colSpan={historyColumns.length} className="p-0 border-0" />
+                          </tr>
+                        )}
+                        {isLoadingMoreCommits && (
+                          <tr>
+                            <td
+                              colSpan={historyColumns.length}
+                              className="py-2 text-center text-[11px] text-zinc-500"
+                            >
+                              Loading more commits...
+                            </td>
+                          </tr>
+                        )}
+                      </>
+                    );
+                  })()}
                 </tbody>
               </table>
             </div>

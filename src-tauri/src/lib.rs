@@ -37,6 +37,15 @@ fn get_commit_graph(
 }
 
 #[tauri::command]
+fn find_commit_index(
+    path: String,
+    target_hash: String,
+    order: Option<String>,
+) -> Result<Option<usize>, String> {
+    git::find_commit_index(&path, &target_hash, order.as_deref())
+}
+
+#[tauri::command]
 fn get_branches(path: String) -> Result<Vec<Branch>, String> {
     git::get_branches(&path)
 }
@@ -476,6 +485,7 @@ pub fn run() {
             open_repository,
             get_commits,
             get_commit_graph,
+            find_commit_index,
             get_branches,
             get_commit_files,
             get_commit_file_diff,

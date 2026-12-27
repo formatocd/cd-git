@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from "react";
 import { TagInfo, RemoteInfo } from "../api/git";
-import { Tag, ArrowUp, Trash2, GitCommit } from "./Icons";
+import { Tag, ArrowUp, Trash2, GitCommit, RefreshCw } from "./Icons";
 
 interface TagListProps {
   tags: TagInfo[];
   remotes: RemoteInfo[];
   selectedTagName?: string | null;
+  loadingTagName?: string | null;
   onSelectTag: (tag: TagInfo) => void;
   onPushTag: (tag: TagInfo, remote: string) => void;
   onDeleteTag: (tag: TagInfo) => void;
@@ -16,6 +17,7 @@ export const TagList: React.FC<TagListProps> = ({
   tags,
   remotes,
   selectedTagName,
+  loadingTagName,
   onSelectTag,
   onPushTag,
   onDeleteTag,
@@ -78,14 +80,18 @@ export const TagList: React.FC<TagListProps> = ({
             }
           >
             <div className="flex items-center space-x-1.5 min-w-0 flex-1">
-              <Tag
-                size={12}
-                className={
-                  isSelected
-                    ? "text-amber-400 shrink-0"
-                    : "text-amber-400/75 group-hover:text-amber-400 shrink-0"
-                }
-              />
+              {loadingTagName === tag.name ? (
+                <RefreshCw size={12} className="text-amber-400 animate-spin shrink-0" />
+              ) : (
+                <Tag
+                  size={12}
+                  className={
+                    isSelected
+                      ? "text-amber-400 shrink-0"
+                      : "text-amber-400/75 group-hover:text-amber-400 shrink-0"
+                  }
+                />
+              )}
               <span className="truncate font-medium">{tag.name}</span>
             </div>
           </div>

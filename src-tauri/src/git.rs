@@ -276,6 +276,45 @@ pub fn get_commits_with_graph(
     Ok(crate::graph::compute_graph(commits, compact.unwrap_or(false)))
 }
 
+pub fn find_commit_index(
+    path: &str,
+    target_hash: &str,
+    order: Option<&str>,
+) -> Result<Option<usize>, String> {
+    if !is_git_repo(path) {
+        return Err(format!("'{}' is not a Git repository", path));
+    }
+
+    let order_flag = match order {
+        Some("topo") => "--topo-order",
+        _ => "--date-order",
+    };
+
+    let output = create_git_command(path)
+        .args(["log", "--all", order_flag, "--format=%H"])
+        .output()
+        .map_err(|e| format!("Failed to search commit index: {}", e))?;
+
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).to_string());
+    }
+
+    let target = target_hash.trim();
+    if target.is_empty() {
+        return Ok(None);
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    for (idx, line) in stdout.lines().enumerate() {
+        let hash = line.trim();
+        if hash == target || hash.starts_with(target) || target.starts_with(hash) {
+            return Ok(Some(idx));
+        }
+    }
+
+    Ok(None)
+}
+
 pub fn get_commit_files(
     path: &str,
     hash: &str,

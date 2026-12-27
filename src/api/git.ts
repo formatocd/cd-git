@@ -157,6 +157,14 @@ export async function getCommitGraph(
   return invoke<CommitWithGraph[]>("get_commit_graph", { path, limit, order, compact });
 }
 
+export async function findCommitIndex(
+  path: string,
+  targetHash: string,
+  order: GraphOrder = "date",
+): Promise<number | null> {
+  return invoke<number | null>("find_commit_index", { path, targetHash, order });
+}
+
 export async function getBranches(path: string): Promise<Branch[]> {
   return invoke<Branch[]>("get_branches", { path });
 }
