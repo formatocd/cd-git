@@ -354,7 +354,7 @@ export const RepoSettingsModal: React.FC<RepoSettingsModalProps> = ({
           {error && (
             <div className="p-3 bg-red-950/50 border border-red-800 text-red-200 rounded text-xs flex items-start space-x-2">
               <AlertCircle size={15} className="text-red-400 shrink-0 mt-0.5" />
-              <div className="flex-1 whitespace-pre-wrap font-mono text-[11px] leading-relaxed">
+              <div className="flex-1 whitespace-pre-wrap text-[11px] leading-relaxed">
                 {error}
               </div>
             </div>
@@ -384,11 +384,11 @@ export const RepoSettingsModal: React.FC<RepoSettingsModalProps> = ({
                       <div key={r.name} className="p-3 space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0 flex-1">
-                            <div className="font-semibold text-zinc-100 font-mono">
+                            <div className="font-semibold text-zinc-100">
                               {r.name}
                             </div>
                             {editingRemote !== r.name && (
-                              <div className="text-[11px] text-zinc-400 font-mono truncate">
+                              <div className="text-[11px] text-zinc-400 truncate">
                                 {r.url || "No URL"}
                               </div>
                             )}
@@ -436,7 +436,7 @@ export const RepoSettingsModal: React.FC<RepoSettingsModalProps> = ({
                                   lastCheckedEditUrlRef.current = "";
                                 }}
                                 onBlur={(e) => validateEditUrl(e.target.value)}
-                                className="flex-1 bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 font-mono text-[11px] focus:outline-hidden focus:border-sky-500"
+                                className="flex-1 bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 text-[11px] focus:outline-hidden focus:border-sky-500"
                                 autoFocus
                               />
                               <button
@@ -509,7 +509,7 @@ export const RepoSettingsModal: React.FC<RepoSettingsModalProps> = ({
                     value={newRemoteName}
                     onChange={(e) => setNewRemoteName(e.target.value)}
                     placeholder="Name (e.g. origin)"
-                    className="col-span-1 bg-[#141416] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-sky-500"
+                    className="col-span-1 bg-[#141416] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 text-xs focus:outline-hidden focus:border-sky-500"
                   />
                   <input
                     type="text"
@@ -522,7 +522,7 @@ export const RepoSettingsModal: React.FC<RepoSettingsModalProps> = ({
                     }}
                     onBlur={(e) => validateNewUrl(e.target.value)}
                     placeholder="URL (HTTPS or SSH)"
-                    className="col-span-2 bg-[#141416] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-sky-500"
+                    className="col-span-2 bg-[#141416] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 text-xs focus:outline-hidden focus:border-sky-500"
                   />
                 </div>
                 {newUrlStatus === "checking" && (
@@ -585,7 +585,7 @@ export const RepoSettingsModal: React.FC<RepoSettingsModalProps> = ({
                     className="w-full bg-[#141416] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 text-xs focus:outline-hidden focus:border-sky-500"
                   />
                 </div>
-                <div className="text-[10px] text-zinc-500 font-mono truncate" title={repoPath}>
+                <div className="text-[10px] text-zinc-500 truncate" title={repoPath}>
                   Path: {repoPath}
                 </div>
               </div>
@@ -630,7 +630,7 @@ export const RepoSettingsModal: React.FC<RepoSettingsModalProps> = ({
                         ? `Global: ${identity.global_email}`
                         : "Leave empty to use global config"
                     }
-                    className="w-full bg-[#141416] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-sky-500"
+                    className="w-full bg-[#141416] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 text-xs focus:outline-hidden focus:border-sky-500"
                   />
                 </div>
 

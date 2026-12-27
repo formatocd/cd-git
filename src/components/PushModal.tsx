@@ -96,7 +96,7 @@ export const PushModal: React.FC<PushModalProps> = ({
           {error && (
             <div className="p-3 bg-red-950/50 border border-red-800 text-red-200 rounded text-xs flex items-start space-x-2">
               <AlertCircle size={15} className="text-red-400 shrink-0 mt-0.5" />
-              <div className="flex-1 whitespace-pre-wrap font-mono text-[11px] leading-relaxed max-h-36 overflow-y-auto">
+              <div className="flex-1 whitespace-pre-wrap text-[11px] leading-relaxed max-h-36 overflow-y-auto">
                 {error}
               </div>
             </div>
@@ -159,7 +159,7 @@ export const PushModal: React.FC<PushModalProps> = ({
               onChange={(e) => setTargetBranch(e.target.value)}
               disabled={loading}
               placeholder="e.g. main"
-              className="w-full bg-[#18181b] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-200 focus:outline-hidden focus:border-amber-500 text-xs font-mono"
+              className="w-full bg-[#18181b] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-200 focus:outline-hidden focus:border-amber-500 text-xs"
             />
           </div>
 

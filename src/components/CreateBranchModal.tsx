@@ -147,7 +147,7 @@ export const CreateBranchModal: React.FC<CreateBranchModalProps> = ({
           {error && (
             <div className="p-3 bg-red-950/50 border border-red-800 text-red-200 rounded text-xs flex items-start space-x-2">
               <AlertCircle size={15} className="text-red-400 shrink-0 mt-0.5" />
-              <div className="flex-1 whitespace-pre-wrap font-mono text-[11px] leading-relaxed">
+              <div className="flex-1 whitespace-pre-wrap text-[11px] leading-relaxed">
                 {error}
               </div>
             </div>
@@ -172,7 +172,7 @@ export const CreateBranchModal: React.FC<CreateBranchModalProps> = ({
               <div className="flex items-center space-x-1.5 truncate">
                 <GitBranch size={13} className="text-purple-400 shrink-0" />
                 <span className="font-semibold text-zinc-200">Current HEAD:</span>
-                <span className="text-purple-300 font-mono truncate">{currentBranch || "HEAD"}</span>
+                <span className="text-purple-300 truncate">{currentBranch || "HEAD"}</span>
               </div>
             </label>
 
@@ -211,7 +211,7 @@ export const CreateBranchModal: React.FC<CreateBranchModalProps> = ({
                       }}
                       onFocus={() => setBaseOption("commit")}
                       placeholder="Commit hash (e.g. 92c4952)..."
-                      className="w-full bg-[#141416] border border-zinc-700 focus:border-purple-500 rounded px-2.5 py-1.5 text-zinc-100 font-mono text-xs outline-hidden"
+                      className="w-full bg-[#141416] border border-zinc-700 focus:border-purple-500 rounded px-2.5 py-1.5 text-zinc-100 text-xs outline-hidden"
                     />
                   </div>
 
@@ -234,7 +234,7 @@ export const CreateBranchModal: React.FC<CreateBranchModalProps> = ({
                 </div>
 
                 {commitSummary && (
-                  <div className="text-[11px] text-zinc-400 font-mono truncate pl-1 flex items-center space-x-1.5">
+                  <div className="text-[11px] text-zinc-400 truncate pl-1 flex items-center space-x-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
                     <span className="truncate">{commitSummary}</span>
                   </div>
@@ -255,7 +255,7 @@ export const CreateBranchModal: React.FC<CreateBranchModalProps> = ({
                       />
                     </div>
 
-                    <div className="max-h-44 overflow-y-auto space-y-1 font-mono text-xs pr-1">
+                    <div className="max-h-44 overflow-y-auto space-y-1 text-xs pr-1">
                       {filteredCommits.length === 0 ? (
                         <div className="text-center text-zinc-500 py-3 text-[11px]">
                           No matching commits found.
@@ -310,7 +310,7 @@ export const CreateBranchModal: React.FC<CreateBranchModalProps> = ({
               onChange={(e) => setBranchName(e.target.value)}
               disabled={loading}
               placeholder="e.g. feature/my-feature or bugfix/fix-issue"
-              className="w-full bg-[#18181b] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-purple-500"
+              className="w-full bg-[#18181b] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 text-xs focus:outline-hidden focus:border-purple-500"
               autoFocus
             />
           </div>

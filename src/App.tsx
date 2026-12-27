@@ -2612,7 +2612,7 @@ function App() {
                   onClick={(e) => e.stopPropagation()}
                   className="absolute right-0 top-full mt-1.5 w-56 bg-zinc-900 border border-zinc-700 rounded-md shadow-2xl py-1 z-50 text-xs text-zinc-200"
                 >
-                  <div className="px-3 py-1.5 text-[10px] text-zinc-500 border-b border-zinc-800 font-mono truncate" title={repoPath}>
+                  <div className="px-3 py-1.5 text-[10px] text-zinc-500 border-b border-zinc-800 truncate" title={repoPath}>
                     {repoPath}
                   </div>
                   <button
@@ -3048,7 +3048,7 @@ function App() {
                             <div className="text-xs font-medium text-zinc-200 truncate">
                               {rec.name}
                             </div>
-                            <div className="text-[10px] text-zinc-500 font-mono truncate">
+                            <div className="text-[10px] text-zinc-500 truncate">
                               {rec.path}
                             </div>
                           </div>
@@ -3069,7 +3069,7 @@ function App() {
               <span>
                 Loading repository{" "}
                 {loadingRepoPath ? (
-                  <strong className="text-sky-300 font-mono">
+                  <strong className="text-sky-300">
                     {getRepoFolderName(loadingRepoPath)}
                   </strong>
                 ) : (
@@ -3092,7 +3092,7 @@ function App() {
                 <p className="text-zinc-300 leading-relaxed">
                   This repository could not be opened because the folder was moved, deleted, or is no longer a valid Git repository.
                 </p>
-                <div className="px-2.5 py-2 bg-[#141416] border border-zinc-800 rounded font-mono text-[11px] text-amber-200/90 break-all">
+                <div className="px-2.5 py-2 bg-[#141416] border border-zinc-800 rounded text-[11px] text-amber-200/90 break-all">
                   {repoPath}
                 </div>
               </div>
@@ -3371,7 +3371,7 @@ function App() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center space-x-2">
                   <Archive size={15} className="text-orange-400 shrink-0" />
-                  <span className="font-mono text-xs font-semibold text-orange-300">
+                  <span className="text-xs font-semibold text-orange-300">
                     {selectedStash.reference}
                   </span>
                   {selectedStash.branch && (
@@ -3709,7 +3709,7 @@ function App() {
                                     );
                                   case "hash":
                                     return (
-                                      <td key={colId} className="py-0 px-2.5 font-mono text-zinc-400 text-[11px] truncate leading-tight">
+                                      <td key={colId} className="py-0 px-2.5 text-zinc-400 text-[11px] truncate leading-tight">
                                         {isUncommitted ? "—" : c.short_hash}
                                       </td>
                                     );
@@ -3792,7 +3792,7 @@ function App() {
                       <div className="flex items-center space-x-1.5 min-w-0 flex-1">
                         <span
                           onClick={() => handleCopyHash(selectedCommit.hash)}
-                          className="font-mono text-amber-400 font-semibold text-[11px] truncate cursor-pointer hover:underline hover:text-amber-300 transition"
+                          className="text-amber-400 font-semibold text-[11px] truncate cursor-pointer hover:underline hover:text-amber-300 transition"
                           title="Click to copy full Hash"
                         >
                           {selectedCommit.hash}
@@ -3823,7 +3823,7 @@ function App() {
                       <User size={12} className="text-zinc-400 shrink-0" />
                       <span className="font-semibold text-zinc-200">{selectedCommit.author_name}</span>
                       {selectedCommit.author_email && (
-                        <span className="text-zinc-400 font-mono text-[10px] truncate">
+                        <span className="text-zinc-400 text-[10px] truncate">
                           &lt;{selectedCommit.author_email}&gt;
                         </span>
                       )}
@@ -3845,7 +3845,7 @@ function App() {
                                 onClick={() => {
                                   if (parentCommit) setSelectedCommit(parentCommit);
                                 }}
-                                className="text-sky-400 hover:text-sky-300 hover:underline font-mono text-[10px] cursor-pointer transition mr-1.5"
+                                className="text-sky-400 hover:text-sky-300 hover:underline text-[10px] cursor-pointer transition mr-1.5"
                                 title={parentCommit ? `Jump to parent commit: ${parentCommit.summary}` : parentHash}
                               >
                                 {shortP}
@@ -4025,7 +4025,7 @@ function App() {
           className="fixed z-50 w-56 bg-zinc-900 border border-zinc-700 rounded-md shadow-2xl py-1 text-xs text-zinc-200"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-3 py-1.5 text-[10px] text-zinc-500 border-b border-zinc-800 font-mono truncate">
+          <div className="px-3 py-1.5 text-[10px] text-zinc-500 border-b border-zinc-800 truncate">
             {commitContextMenu.commit.short_hash} · {commitContextMenu.commit.summary}
           </div>
           <button
@@ -4259,7 +4259,7 @@ function App() {
             </div>
             <div className="p-5 space-y-3 leading-relaxed">
               <p className="text-zinc-200">
-                <strong>CD Git</strong> requires Git to be installed and available in your system <code className="px-1 py-0.5 rounded bg-zinc-800 font-mono text-[11px]">PATH</code>.
+                <strong>CD Git</strong> requires Git to be installed and available in your system <code className="px-1 py-0.5 rounded bg-zinc-800 text-[11px]">PATH</code>.
               </p>
               <p className="text-zinc-400 text-[11px]">
                 Please install Git and restart CD Git (or click <strong>Check Again</strong> once installed).

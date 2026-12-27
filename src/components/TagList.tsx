@@ -104,7 +104,7 @@ export const TagList: React.FC<TagListProps> = ({
           className="fixed z-50 w-52 bg-zinc-900 border border-zinc-700 rounded-md shadow-2xl py-1 text-xs text-zinc-200"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-3 py-1.5 text-[10px] text-zinc-500 border-b border-zinc-800 font-mono truncate flex items-center justify-between gap-2">
+          <div className="px-3 py-1.5 text-[10px] text-zinc-500 border-b border-zinc-800 truncate flex items-center justify-between gap-2">
             <span className="truncate text-zinc-300">{contextMenu.tag.name}</span>
             <span className="shrink-0 flex items-center space-x-1.5">
               {contextMenu.tag.target_hash && (

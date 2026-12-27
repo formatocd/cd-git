@@ -150,7 +150,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             <div className="min-w-0">
               <div className="flex items-center space-x-2">
                 <h2 className="text-base font-bold text-zinc-100">CD Git</h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold font-mono bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/30">
                   v{version}
                 </span>
               </div>
@@ -168,12 +168,12 @@ export const AboutModal: React.FC<AboutModalProps> = ({
             </div>
             <div className="flex items-center justify-between px-3 py-2">
               <span className="text-zinc-400">License</span>
-              <span className="font-mono text-zinc-100">MIT</span>
+              <span className="text-zinc-100">MIT</span>
             </div>
             {gitVersion && (
               <div className="flex items-center justify-between px-3 py-2">
                 <span className="text-zinc-400">Git</span>
-                <span className="font-mono text-[11px] text-zinc-100">
+                <span className="text-[11px] text-zinc-100">
                   {gitVersion.replace(/^git version\s+/i, "")}
                 </span>
               </div>
@@ -183,7 +183,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
               <button
                 type="button"
                 onClick={handleOpenRepo}
-                className="flex items-center space-x-1 text-sky-400 hover:text-sky-300 hover:underline font-mono text-[11px] truncate cursor-pointer transition"
+                className="flex items-center space-x-1 text-sky-400 hover:text-sky-300 hover:underline text-[11px] truncate cursor-pointer transition"
                 title={REPO_URL}
               >
                 <span className="truncate">github.com/formatocd/cd-git</span>

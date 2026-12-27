@@ -422,7 +422,7 @@ export const HooksModal: React.FC<HooksModalProps> = ({
           <div className="flex items-center space-x-2 font-semibold text-sm text-zinc-100">
             <Hash size={16} className="text-indigo-400" />
             <span>Commit Message Hook</span>
-            <span className="font-mono text-[11px] text-zinc-400 font-normal">
+            <span className="text-[11px] text-zinc-400 font-normal">
               (prepare-commit-msg)
             </span>
           </div>
@@ -440,7 +440,7 @@ export const HooksModal: React.FC<HooksModalProps> = ({
           {error && (
             <div className="p-3 bg-red-950/50 border border-red-800 text-red-200 rounded text-xs flex items-start space-x-2">
               <AlertCircle size={15} className="text-red-400 shrink-0 mt-0.5" />
-              <div className="flex-1 whitespace-pre-wrap font-mono text-[11px] leading-relaxed">
+              <div className="flex-1 whitespace-pre-wrap text-[11px] leading-relaxed">
                 {error}
               </div>
             </div>
@@ -503,7 +503,7 @@ export const HooksModal: React.FC<HooksModalProps> = ({
                     <div className="font-semibold text-xs text-zinc-100">
                       GitHub / GitLab
                     </div>
-                    <div className="text-[10px] text-zinc-400 mt-0.5 font-mono">
+                    <div className="text-[10px] text-zinc-400 mt-0.5">
                       feature/26 → #26
                     </div>
                   </button>
@@ -520,7 +520,7 @@ export const HooksModal: React.FC<HooksModalProps> = ({
                     <div className="font-semibold text-xs text-zinc-100">
                       Jira
                     </div>
-                    <div className="text-[10px] text-zinc-400 mt-0.5 font-mono">
+                    <div className="text-[10px] text-zinc-400 mt-0.5">
                       feature/PROJ-123 → [PROJ-123]
                     </div>
                   </button>
@@ -571,7 +571,7 @@ export const HooksModal: React.FC<HooksModalProps> = ({
                             onChange={() => handleTogglePrefix(prefix)}
                             className="rounded border-zinc-700 bg-zinc-900 text-indigo-500 focus:ring-0 cursor-pointer"
                           />
-                          <span className="font-mono text-[11px]">{prefix}*</span>
+                          <span className="text-[11px]">{prefix}*</span>
                         </label>
                       ))}
                     </div>
@@ -661,7 +661,7 @@ export const HooksModal: React.FC<HooksModalProps> = ({
                     <span className="font-semibold uppercase tracking-wider text-zinc-400">
                       Commit Result Preview
                     </span>
-                    <span className="text-zinc-500 font-mono">
+                    <span className="text-zinc-500">
                       Branch:{" "}
                       <span className="text-zinc-300">
                         {preset === "github"
@@ -670,7 +670,7 @@ export const HooksModal: React.FC<HooksModalProps> = ({
                       </span>
                     </span>
                   </div>
-                  <div className="px-2.5 py-2 bg-[#1a1a1f] border border-zinc-800/90 rounded font-mono text-xs text-zinc-200 flex items-center flex-wrap gap-1">
+                  <div className="px-2.5 py-2 bg-[#1a1a1f] border border-zinc-800/90 rounded text-xs text-zinc-200 flex items-center flex-wrap gap-1">
                     {preset === "github" ? (
                       githubFormat === "prefix" ? (
                         <>
@@ -718,7 +718,7 @@ export const HooksModal: React.FC<HooksModalProps> = ({
                       Commit Result Preview
                     </span>
                     <div className="flex items-center space-x-2">
-                      <span className="text-zinc-500 font-mono">
+                      <span className="text-zinc-500">
                         Branch: <span className="text-zinc-300">{customMatchedBranch}</span>
                       </span>
                       {testingCustom && (
@@ -727,11 +727,11 @@ export const HooksModal: React.FC<HooksModalProps> = ({
                     </div>
                   </div>
                   {customPreviewError && (
-                    <div className="text-[11px] text-red-300 font-mono bg-red-950/30 border border-red-900/50 rounded p-2">
+                    <div className="text-[11px] text-red-300 bg-red-950/30 border border-red-900/50 rounded p-2">
                       {customPreviewError}
                     </div>
                   )}
-                  <div className="px-2.5 py-2 bg-[#1a1a1f] border border-zinc-800/90 rounded font-mono text-xs text-zinc-200 flex items-center flex-wrap gap-1">
+                  <div className="px-2.5 py-2 bg-[#1a1a1f] border border-zinc-800/90 rounded text-xs text-zinc-200 flex items-center flex-wrap gap-1">
                     {customPreviewResult !== null ? (
                       renderDiffHighlight(SAMPLE_COMMIT_MESSAGE, customPreviewResult)
                     ) : (

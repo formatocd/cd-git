@@ -83,7 +83,7 @@ export const StashList: React.FC<StashListProps> = ({
                 {stash.message || stash.reference}
               </div>
               <div className="flex items-center space-x-1.5 text-[10px] text-zinc-500 truncate">
-                <span className="font-mono text-zinc-400">{stash.reference}</span>
+                <span className="text-zinc-400">{stash.reference}</span>
                 {stash.branch && (
                   <>
                     <span>•</span>
@@ -102,7 +102,7 @@ export const StashList: React.FC<StashListProps> = ({
           className="fixed z-50 w-44 bg-zinc-900 border border-zinc-700 rounded-md shadow-2xl py-1 text-xs text-zinc-200"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-3 py-1.5 text-[10px] text-zinc-500 border-b border-zinc-800 font-mono truncate">
+          <div className="px-3 py-1.5 text-[10px] text-zinc-500 border-b border-zinc-800 truncate">
             {contextMenu.stash.reference}
           </div>
           <button

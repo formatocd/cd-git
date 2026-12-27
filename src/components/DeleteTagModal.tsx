@@ -109,7 +109,7 @@ export const DeleteTagModal: React.FC<DeleteTagModalProps> = ({
         <div className="p-4 space-y-4">
           <p className="text-zinc-200 leading-relaxed text-xs">
             Are you sure you want to delete local tag{" "}
-            <strong className="text-amber-300 font-mono">'{tag.name}'</strong>?
+            <strong className="text-amber-300">'{tag.name}'</strong>?
           </p>
 
           {checkingRemotes && (
@@ -144,7 +144,7 @@ export const DeleteTagModal: React.FC<DeleteTagModalProps> = ({
                   <div className="text-[11px] leading-tight space-y-0.5">
                     <span className="font-semibold text-zinc-100 block">
                       Also delete tag from remote{" "}
-                      <span className="font-mono text-sky-300">'{remoteName}'</span>
+                      <span className="text-sky-300">'{remoteName}'</span>
                     </span>
                     <span className="text-zinc-400 text-[10px] block">
                       This tag exists on {remoteName} and will be removed remotely as well.

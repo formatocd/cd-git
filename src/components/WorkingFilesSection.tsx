@@ -439,7 +439,7 @@ export const WorkingFilesSection: React.FC<WorkingFilesSectionProps> = ({
               />
               {getStatusBadge(file.status)}
               <FileText size={12} className="text-zinc-400 shrink-0" />
-              <span className="truncate font-mono">{child.name}</span>
+              <span className="truncate">{child.name}</span>
             </div>
 
             <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition">
@@ -602,7 +602,7 @@ export const WorkingFilesSection: React.FC<WorkingFilesSectionProps> = ({
                   />
                   {getStatusBadge(file.status)}
                   <FileText size={12} className="text-zinc-400 shrink-0" />
-                  <span className="truncate font-mono">{file.path}</span>
+                  <span className="truncate">{file.path}</span>
                 </div>
 
                 <div className="flex items-center space-x-1 opacity-0 group-hover:opacity-100 transition">
