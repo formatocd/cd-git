@@ -150,7 +150,7 @@ export const CreateTagModal: React.FC<CreateTagModalProps> = ({
           {error && (
             <div className="p-3 bg-red-950/50 border border-red-800 text-red-200 rounded text-xs flex items-start space-x-2">
               <AlertCircle size={15} className="text-red-400 shrink-0 mt-0.5" />
-              <div className="flex-1 whitespace-pre-wrap font-mono text-[11px] leading-relaxed">
+              <div className="flex-1 whitespace-pre-wrap text-[11px] leading-relaxed">
                 {error}
               </div>
             </div>
@@ -165,7 +165,7 @@ export const CreateTagModal: React.FC<CreateTagModalProps> = ({
               onChange={(e) => setName(e.target.value)}
               disabled={loading}
               placeholder="e.g. v1.0.0"
-              className="w-full bg-[#18181b] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 text-xs focus:outline-hidden focus:border-amber-500 font-mono"
+              className="w-full bg-[#18181b] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 text-xs focus:outline-hidden focus:border-amber-500"
               autoFocus
             />
           </div>
@@ -191,7 +191,7 @@ export const CreateTagModal: React.FC<CreateTagModalProps> = ({
               <span className="text-zinc-200">
                 Current HEAD{" "}
                 {currentBranch && (
-                  <span className="font-mono text-amber-300">({currentBranch})</span>
+                  <span className="text-amber-300">({currentBranch})</span>
                 )}
               </span>
             </label>
@@ -219,7 +219,7 @@ export const CreateTagModal: React.FC<CreateTagModalProps> = ({
                       onChange={(e) => setSpecificHash(e.target.value)}
                       disabled={loading}
                       placeholder="Commit hash (e.g. a1b2c3d)"
-                      className="flex-1 bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 font-mono text-[11px] focus:outline-hidden focus:border-amber-500"
+                      className="flex-1 bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 text-[11px] focus:outline-hidden focus:border-amber-500"
                     />
                     <button
                       type="button"
@@ -238,7 +238,7 @@ export const CreateTagModal: React.FC<CreateTagModalProps> = ({
                         {matchedSpecificCommit.summary}
                       </div>
                       <div className="text-[10px] text-zinc-500 flex items-center space-x-2">
-                        <span className="font-mono text-amber-400/90">{matchedSpecificCommit.short_hash}</span>
+                        <span className="text-amber-400/90">{matchedSpecificCommit.short_hash}</span>
                         <span>•</span>
                         <span className="truncate">{matchedSpecificCommit.author_name}</span>
                       </div>
@@ -273,7 +273,7 @@ export const CreateTagModal: React.FC<CreateTagModalProps> = ({
                               }}
                               className="w-full text-left px-2 py-1.5 hover:bg-zinc-800/80 flex items-center space-x-2 text-[11px] cursor-pointer"
                             >
-                              <span className="font-mono text-amber-400 shrink-0">
+                              <span className="text-amber-400 shrink-0">
                                 {c.short_hash}
                               </span>
                               <span className="truncate text-zinc-200 flex-1">

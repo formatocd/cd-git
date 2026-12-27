@@ -205,7 +205,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({
   }
 
   return (
-    <div className="h-full flex flex-col overflow-hidden bg-[#121214] font-mono text-[11px]">
+    <div className="h-full flex flex-col overflow-hidden bg-[#121214] text-[11px]">
       <div className="flex items-center justify-between px-3 py-1 bg-[#18181b] border-b border-zinc-800 text-[11px] text-zinc-400 shrink-0">
         <span className="font-medium text-zinc-200 truncate">{filePath}</span>
         <span className="text-[10px] text-zinc-500">{parsedLines.length} lines</span>

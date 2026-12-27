@@ -1,7 +1,7 @@
 {
   "name": "cd-git",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,6 +14,13 @@
     "build:release": "tauri build && node scripts/rename-bundles.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource-variable/jetbrains-mono": "^6.0.0",
+    "@fontsource/comic-mono": "^6.0.0",
+    "@fontsource/ibm-plex-mono": "^6.0.0",
+    "@fontsource/noto-sans-mono": "^6.0.0",
+    "@fontsource/roboto-mono": "^6.0.0",
+    "@fontsource/ubuntu-mono": "^6.0.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
@@ -25,9 +32,9 @@
     "@tauri-apps/cli": "^2.13.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.6"
   }
 }

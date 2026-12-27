@@ -21,9 +21,9 @@ interface GraphCellProps {
   isUncommitted?: boolean;
 }
 
-const LANE_WIDTH = 16;
-const ROW_HEIGHT = 26;
-const OFFSET_X = 12;
+const LANE_WIDTH = 14;
+const ROW_HEIGHT = 20;
+const OFFSET_X = 10;
 
 export const GraphCell: React.FC<GraphCellProps> = ({
   node_col,
@@ -104,16 +104,16 @@ export const GraphCell: React.FC<GraphCellProps> = ({
           <circle
             cx={nodeX}
             cy={midY}
-            r={5}
+            r={4.5}
             fill="#18181b"
             stroke="#f59e0b"
-            strokeWidth={2}
+            strokeWidth={1.8}
             strokeDasharray="2.5 2"
           />
           <circle
             cx={nodeX}
             cy={midY}
-            r={1.8}
+            r={1.6}
             fill="#f59e0b"
           />
         </>
@@ -121,10 +121,10 @@ export const GraphCell: React.FC<GraphCellProps> = ({
         <circle
           cx={nodeX}
           cy={midY}
-          r={isSelected ? 5 : 4}
+          r={isSelected ? 4.2 : 3.5}
           fill={nodeColor}
           stroke="#18181b"
-          strokeWidth={isSelected ? 2 : 1.5}
+          strokeWidth={isSelected ? 1.8 : 1.3}
         />
       )}
     </svg>

@@ -15,6 +15,8 @@ interface ManageRemotesModalProps {
   onClose: () => void;
   repoPath: string;
   remotes: RemoteInfo[];
+  defaultRemote?: string | null;
+  onSetDefaultRemote?: (name: string) => void;
   onRefresh: () => void;
 }
 
@@ -23,6 +25,8 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
   onClose,
   repoPath,
   remotes,
+  defaultRemote,
+  onSetDefaultRemote,
   onRefresh,
 }) => {
   // Add Remote Form State
@@ -273,7 +277,7 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
           {error && (
             <div className="p-3 bg-red-950/50 border border-red-800 text-red-200 rounded text-xs flex items-start space-x-2">
               <AlertCircle size={15} className="text-red-400 shrink-0 mt-0.5" />
-              <div className="flex-1 whitespace-pre-wrap font-mono text-[11px] leading-relaxed">
+              <div className="flex-1 whitespace-pre-wrap text-[11px] leading-relaxed">
                 {error}
               </div>
             </div>
@@ -311,10 +315,29 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
                         <div className="flex items-center space-x-2">
                           <Server size={14} className="text-sky-400 shrink-0" />
                           <span className="font-bold text-zinc-100 text-sm">{r.name}</span>
+                          {defaultRemote === r.name && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/40 font-semibold">
+                              Default
+                            </span>
+                          )}
                         </div>
 
                         {/* Actions */}
                         <div className="flex items-center space-x-1.5">
+                          {onSetDefaultRemote && defaultRemote !== r.name && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onSetDefaultRemote(r.name);
+                                setSuccessMsg(`'${r.name}' set as default remote.`);
+                              }}
+                              className="flex items-center space-x-1 px-2 py-1 rounded bg-zinc-800 hover:bg-sky-600/25 text-zinc-300 hover:text-sky-300 transition cursor-pointer text-[11px]"
+                              title={`Set '${r.name}' as default remote`}
+                            >
+                              <CheckCircle2 size={12} className="text-sky-400" />
+                              <span>Set Default</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleFetchSingle(r.name)}
@@ -366,7 +389,7 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
                               onBlur={(e) => validateEditUrl(e.target.value)}
                               disabled={isUpdating}
                               placeholder="Remote URL (e.g. https://... or git@...)"
-                              className="flex-1 bg-[#121214] border border-zinc-700 rounded px-2.5 py-1 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-sky-500"
+                              className="flex-1 bg-[#121214] border border-zinc-700 rounded px-2.5 py-1 text-zinc-100 text-xs focus:outline-hidden focus:border-sky-500"
                             />
                             <button
                               type="button"
@@ -419,7 +442,7 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
                           )}
                         </div>
                       ) : (
-                        <div className="text-zinc-400 font-mono text-[11px] truncate select-all">
+                        <div className="text-zinc-400 text-[11px] truncate select-all">
                           {r.url || <span className="text-zinc-600 italic">No URL configured</span>}
                         </div>
                       )}
@@ -450,7 +473,7 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
                     onChange={(e) => setNewName(e.target.value)}
                     disabled={isAdding}
                     placeholder="e.g. origin, upstream"
-                    className="w-full bg-[#121214] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-sky-500"
+                    className="w-full bg-[#121214] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 text-xs focus:outline-hidden focus:border-sky-500"
                   />
                 </div>
 
@@ -469,7 +492,7 @@ export const ManageRemotesModal: React.FC<ManageRemotesModalProps> = ({
                     onBlur={(e) => validateNewUrl(e.target.value)}
                     disabled={isAdding}
                     placeholder="https://github.com/user/repo.git or git@github.com:user/repo.git"
-                    className="w-full bg-[#121214] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-sky-500"
+                    className="w-full bg-[#121214] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 text-xs focus:outline-hidden focus:border-sky-500"
                   />
                 </div>
               </div>

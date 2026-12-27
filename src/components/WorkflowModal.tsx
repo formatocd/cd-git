@@ -249,7 +249,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({
           {error && (
             <div className="p-3 bg-red-950/50 border border-red-800 text-red-200 rounded text-xs flex items-start space-x-2">
               <AlertCircle size={15} className="text-red-400 shrink-0 mt-0.5" />
-              <div className="flex-1 whitespace-pre-wrap font-mono text-[11px] leading-relaxed">
+              <div className="flex-1 whitespace-pre-wrap text-[11px] leading-relaxed">
                 {error}
               </div>
             </div>
@@ -279,7 +279,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({
                   >
                     <div className="font-semibold text-xs text-zinc-100">GitHub Flow</div>
                     <p className="text-[10px] text-zinc-400 mt-1 leading-snug">
-                      Single <span className="font-mono text-zinc-300">main</span> branch. Features &amp; fixes branch from and merge back to main. Tags are optional.
+                      Single <span className="text-zinc-300">main</span> branch. Features &amp; fixes branch from and merge back to main. Tags are optional.
                     </p>
                   </button>
 
@@ -294,7 +294,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({
                   >
                     <div className="font-semibold text-xs text-zinc-100">Git Flow</div>
                     <p className="text-[10px] text-zinc-400 mt-1 leading-snug">
-                      Classic <span className="font-mono text-zinc-300">main</span> + <span className="font-mono text-zinc-300">develop</span> with feature, release &amp; hotfix branches.
+                      Classic <span className="text-zinc-300">main</span> + <span className="text-zinc-300">develop</span> with feature, release &amp; hotfix branches.
                     </p>
                   </button>
                 </div>
@@ -312,7 +312,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({
                       type="text"
                       value={mainBranch}
                       onChange={(e) => setMainBranch(e.target.value)}
-                      className="w-full bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-teal-500"
+                      className="w-full bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 text-xs focus:outline-hidden focus:border-teal-500"
                     />
                   </div>
                   {mode === "gitflow" && (
@@ -322,7 +322,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({
                         type="text"
                         value={developBranch}
                         onChange={(e) => setDevelopBranch(e.target.value)}
-                        className="w-full bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-teal-500"
+                        className="w-full bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 text-xs focus:outline-hidden focus:border-teal-500"
                       />
                     </div>
                   )}
@@ -341,7 +341,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({
                       type="text"
                       value={featurePrefix}
                       onChange={(e) => setFeaturePrefix(e.target.value)}
-                      className="w-full bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-teal-500"
+                      className="w-full bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 text-xs focus:outline-hidden focus:border-teal-500"
                     />
                   </div>
                   <div className="space-y-1">
@@ -352,7 +352,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({
                       type="text"
                       value={releasePrefix}
                       onChange={(e) => setReleasePrefix(e.target.value)}
-                      className="w-full bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-teal-500"
+                      className="w-full bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 text-xs focus:outline-hidden focus:border-teal-500"
                     />
                   </div>
                   <div className="space-y-1">
@@ -361,7 +361,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({
                       type="text"
                       value={hotfixPrefix}
                       onChange={(e) => setHotfixPrefix(e.target.value)}
-                      className="w-full bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-teal-500"
+                      className="w-full bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 text-xs focus:outline-hidden focus:border-teal-500"
                     />
                   </div>
                   <div className="space-y-1">
@@ -371,7 +371,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({
                       value={versionTagPrefix}
                       onChange={(e) => setVersionTagPrefix(e.target.value)}
                       placeholder="e.g. v"
-                      className="w-full bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-teal-500"
+                      className="w-full bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 text-xs focus:outline-hidden focus:border-teal-500"
                     />
                   </div>
                 </div>
@@ -416,7 +416,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({
                         Finish Active {activeWorkflowBranch.label}
                       </span>
                     </div>
-                    <span className="font-mono text-[11px] text-teal-300 bg-teal-950/60 px-2 py-0.5 rounded border border-teal-800/60">
+                    <span className="text-[11px] text-teal-300 bg-teal-950/60 px-2 py-0.5 rounded border border-teal-800/60">
                       {activeWorkflowBranch.branch}
                     </span>
                   </div>
@@ -469,7 +469,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({
                           value={tagName}
                           onChange={(e) => setTagName(e.target.value)}
                           placeholder="Tag name (optional)"
-                          className="bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 font-mono text-[11px] focus:outline-hidden focus:border-teal-500"
+                          className="bg-[#141416] border border-zinc-700 rounded px-2 py-1 text-zinc-100 text-[11px] focus:outline-hidden focus:border-teal-500"
                         />
                         <input
                           type="text"
@@ -534,13 +534,13 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between text-[11px] text-zinc-400">
                     <span>Branch Name:</span>
-                    <span className="font-mono text-[10px] text-zinc-500">
+                    <span className="text-[10px] text-zinc-500">
                       from <span className="text-zinc-300">{startBaseBranch}</span>
                     </span>
                   </div>
                   <div className="flex items-center bg-[#141416] border border-zinc-700 rounded overflow-hidden focus-within:border-teal-500">
                     {startPrefix && (
-                      <span className="px-2 py-1.5 bg-zinc-900 text-zinc-400 font-mono text-xs border-r border-zinc-800 select-none">
+                      <span className="px-2 py-1.5 bg-zinc-900 text-zinc-400 text-xs border-r border-zinc-800 select-none">
                         {startPrefix}
                       </span>
                     )}
@@ -549,7 +549,7 @@ export const WorkflowModal: React.FC<WorkflowModalProps> = ({
                       value={startName}
                       onChange={(e) => setStartName(e.target.value)}
                       placeholder="e.g. 25-user-auth"
-                      className="flex-1 bg-transparent px-2.5 py-1.5 text-zinc-100 font-mono text-xs focus:outline-hidden"
+                      className="flex-1 bg-transparent px-2.5 py-1.5 text-zinc-100 text-xs focus:outline-hidden"
                       autoFocus={!activeWorkflowBranch}
                     />
                   </div>

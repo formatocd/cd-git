@@ -59,11 +59,11 @@ export const ResetCommitModal: React.FC<ResetCommitModalProps> = ({
           <div className="space-y-1.5">
             <p className="text-zinc-300 leading-relaxed">
               Reset{" "}
-              <strong className="text-purple-300 font-mono">
+              <strong className="text-purple-300">
                 {currentBranch || "HEAD"}
               </strong>{" "}
               to commit{" "}
-              <strong className="text-amber-300 font-mono">{commit.short_hash}</strong>:
+              <strong className="text-amber-300">{commit.short_hash}</strong>:
             </p>
             <div className="px-2.5 py-1.5 bg-[#141416] border border-zinc-800 rounded text-[11px] text-zinc-200 truncate">
               {commit.summary}
@@ -85,7 +85,7 @@ export const ResetCommitModal: React.FC<ResetCommitModalProps> = ({
               />
               <div className="text-[11px] leading-tight space-y-0.5">
                 <span className="font-semibold text-zinc-100 block">
-                  Soft (<span className="font-mono text-emerald-400">--soft</span>)
+                  Soft (<span className="text-emerald-400">--soft</span>)
                 </span>
                 <span className="text-zinc-400 text-[10px] block">
                   Keep all local changes in the working copy and staging area (index).
@@ -103,7 +103,7 @@ export const ResetCommitModal: React.FC<ResetCommitModalProps> = ({
               />
               <div className="text-[11px] leading-tight space-y-0.5">
                 <span className="font-semibold text-zinc-100 block">
-                  Mixed (<span className="font-mono text-amber-400">--mixed</span>)
+                  Mixed (<span className="text-amber-400">--mixed</span>)
                 </span>
                 <span className="text-zinc-400 text-[10px] block">
                   Keep working copy changes, but reset the staging area (unstage all).
@@ -121,7 +121,7 @@ export const ResetCommitModal: React.FC<ResetCommitModalProps> = ({
               />
               <div className="text-[11px] leading-tight space-y-0.5">
                 <span className="font-semibold text-red-300 block">
-                  Hard (<span className="font-mono text-red-400">--hard</span>)
+                  Hard (<span className="text-red-400">--hard</span>)
                 </span>
                 <span className="text-zinc-400 text-[10px] block">
                   Discard all working copy and staged changes permanently.

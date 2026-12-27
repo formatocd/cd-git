@@ -82,7 +82,7 @@ export const OperationModal: React.FC<OperationModalProps> = ({
           </p>
 
           {!isRunning && state.output && state.output.trim() && (
-            <div className="bg-[#141416] border border-zinc-800 rounded p-3 text-zinc-300 text-[11px] font-mono whitespace-pre-wrap leading-relaxed max-h-[60vh] overflow-y-auto select-text shadow-inner">
+            <div className="bg-[#141416] border border-zinc-800 rounded p-3 text-zinc-300 text-[11px] whitespace-pre-wrap leading-relaxed max-h-[60vh] overflow-y-auto select-text shadow-inner">
               {state.output.trim()}
             </div>
           )}

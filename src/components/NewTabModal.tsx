@@ -417,7 +417,7 @@ export const NewTabModal: React.FC<NewTabModalProps> = ({
           {error && (
             <div className="p-3 bg-red-950/50 border border-red-800 text-red-200 rounded text-xs flex items-start space-x-2">
               <AlertCircle size={15} className="text-red-400 shrink-0 mt-0.5" />
-              <div className="flex-1 whitespace-pre-wrap font-mono text-[11px] leading-relaxed">
+              <div className="flex-1 whitespace-pre-wrap text-[11px] leading-relaxed">
                 {error}
               </div>
             </div>
@@ -441,7 +441,7 @@ export const NewTabModal: React.FC<NewTabModalProps> = ({
                       onChange={(e) => handleAddPathChange(e.target.value)}
                       onBlur={() => validateAddPath(addPath)}
                       placeholder="Select an existing Git repository folder..."
-                      className="flex-1 bg-[#141416] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-sky-500"
+                      className="flex-1 bg-[#141416] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 text-xs focus:outline-hidden focus:border-sky-500"
                     />
                     <button
                       type="button"
@@ -584,7 +584,7 @@ export const NewTabModal: React.FC<NewTabModalProps> = ({
                                 </span>
                               )}
                             </div>
-                            <div className="text-[10px] text-zinc-500 font-mono truncate pl-4">
+                            <div className="text-[10px] text-zinc-500 truncate pl-4">
                               {rec.path}
                             </div>
                           </div>
@@ -618,7 +618,7 @@ export const NewTabModal: React.FC<NewTabModalProps> = ({
                   onChange={(e) => handleCloneUrlChange(e.target.value)}
                   onBlur={() => validateCloneUrl(cloneUrl)}
                   placeholder="https://github.com/user/repository.git"
-                  className="w-full bg-[#18181b] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-sky-500"
+                  className="w-full bg-[#18181b] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 text-xs focus:outline-hidden focus:border-sky-500"
                   autoFocus
                 />
                 {cloneUrlStatus === "checking" && (
@@ -654,7 +654,7 @@ export const NewTabModal: React.FC<NewTabModalProps> = ({
                     value={cloneDestDir}
                     onChange={(e) => handleCloneDestChange(e.target.value)}
                     placeholder="Select an empty destination folder..."
-                    className="flex-1 bg-[#18181b] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-sky-500"
+                    className="flex-1 bg-[#18181b] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 text-xs focus:outline-hidden focus:border-sky-500"
                   />
                   <button
                     type="button"
@@ -725,7 +725,7 @@ export const NewTabModal: React.FC<NewTabModalProps> = ({
                     onChange={(e) => handleCreateDirChange(e.target.value)}
                     onBlur={() => validateCreatePath(createDestDir)}
                     placeholder="Select folder to initialize Git repository..."
-                    className="flex-1 bg-[#18181b] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-sky-500"
+                    className="flex-1 bg-[#18181b] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 text-xs focus:outline-hidden focus:border-sky-500"
                   />
                   <button
                     type="button"
@@ -790,7 +790,7 @@ export const NewTabModal: React.FC<NewTabModalProps> = ({
                     value={createBranch}
                     onChange={(e) => setCreateBranch(e.target.value)}
                     placeholder="main"
-                    className="w-full bg-[#18181b] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 font-mono text-xs focus:outline-hidden focus:border-sky-500"
+                    className="w-full bg-[#18181b] border border-zinc-700 rounded px-2.5 py-1.5 text-zinc-100 text-xs focus:outline-hidden focus:border-sky-500"
                   />
                 </div>
               </div>

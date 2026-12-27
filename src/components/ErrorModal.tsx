@@ -51,7 +51,7 @@ export const ErrorModal: React.FC<ErrorModalProps> = ({
 
         {/* Body */}
         <div className="p-4 space-y-3">
-          <div className="bg-[#141416] border border-rose-950 rounded p-3 text-rose-200/90 text-xs font-mono whitespace-pre-wrap leading-relaxed max-h-[60vh] overflow-y-auto select-text shadow-inner">
+          <div className="bg-[#141416] border border-rose-950 rounded p-3 text-rose-200/90 text-xs whitespace-pre-wrap leading-relaxed max-h-[60vh] overflow-y-auto select-text shadow-inner">
             {message}
           </div>
         </div>

@@ -149,7 +149,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
           >
             {child.file && getStatusBadge(child.file.status)}
             <FileText size={12} className="text-zinc-400 shrink-0" />
-            <span className="truncate flex-1 font-mono">{child.name}</span>
+            <span className="truncate flex-1">{child.name}</span>
           </div>
         );
       }
@@ -214,7 +214,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
                 }`}
               >
                 {getStatusBadge(file.status)}
-                <span className="truncate flex-1 font-mono text-[11px]">
+                <span className="truncate flex-1 text-[11px]">
                   {file.path}
                 </span>
               </div>

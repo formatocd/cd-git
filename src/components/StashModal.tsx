@@ -78,7 +78,7 @@ export const StashModal: React.FC<StashModalProps> = ({
           {error && (
             <div className="p-3 bg-red-950/50 border border-red-800 text-red-200 rounded text-xs flex items-start space-x-2">
               <AlertCircle size={15} className="text-red-400 shrink-0 mt-0.5" />
-              <div className="flex-1 whitespace-pre-wrap font-mono text-[11px] leading-relaxed">
+              <div className="flex-1 whitespace-pre-wrap text-[11px] leading-relaxed">
                 {error}
               </div>
             </div>
@@ -89,7 +89,7 @@ export const StashModal: React.FC<StashModalProps> = ({
             <label className="font-medium text-zinc-300 flex items-center justify-between">
               <span>Message (Optional):</span>
               {currentBranch && (
-                <span className="text-zinc-500 text-[10px] font-mono">On {currentBranch}</span>
+                <span className="text-zinc-500 text-[10px]">On {currentBranch}</span>
               )}
             </label>
             <input

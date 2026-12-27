@@ -539,7 +539,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
             <div className="flex items-center space-x-2 text-amber-200 min-w-0">
               <AlertTriangle size={14} className="text-amber-400 shrink-0" />
               <span className="truncate font-medium">
-                Conflict in <span className="font-mono text-amber-100">{selectedFile.path}</span>
+                Conflict in <span className="text-amber-100">{selectedFile.path}</span>
               </span>
             </div>
             <div className="flex items-center space-x-1.5 shrink-0">

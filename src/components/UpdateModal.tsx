@@ -80,7 +80,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
                 </p>
               )}
             </div>
-            <div className="flex items-center space-x-1.5 font-mono text-[11px] shrink-0">
+            <div className="flex items-center space-x-1.5 text-[11px] shrink-0">
               <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-400 border border-zinc-700">
                 v{updateInfo.currentVersion}
               </span>
@@ -96,7 +96,7 @@ export const UpdateModal: React.FC<UpdateModalProps> = ({
               <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 block">
                 Release Notes
               </span>
-              <div className="max-h-60 overflow-y-auto bg-[#18181b] border border-zinc-800 rounded-md p-3 font-mono text-[11px] text-zinc-300 whitespace-pre-wrap leading-relaxed select-text">
+              <div className="max-h-60 overflow-y-auto bg-[#18181b] border border-zinc-800 rounded-md p-3 text-[11px] text-zinc-300 whitespace-pre-wrap leading-relaxed select-text">
                 {updateInfo.releaseNotes}
               </div>
             </div>

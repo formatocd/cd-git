@@ -53,7 +53,7 @@ export const ConfirmCheckoutModal: React.FC<ConfirmCheckoutModalProps> = ({
         <div className="p-4 space-y-4">
           <p className="text-zinc-200 leading-relaxed text-xs">
             You have uncommitted changes in your working tree. Are you sure you want to switch to branch{" "}
-            <strong className="text-purple-300 font-mono">'{targetBranchName}'</strong>?
+            <strong className="text-purple-300">'{targetBranchName}'</strong>?
           </p>
 
           {/* Checkbox to discard uncommitted changes */}
