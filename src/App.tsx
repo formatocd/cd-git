@@ -125,6 +125,39 @@ interface RecentRepo {
 }
 
 type ThemeMode = "dark" | "light" | "system";
+type HistoryColumnId = "graph" | "description" | "hash" | "author" | "date";
+
+const DEFAULT_HISTORY_COLUMNS: HistoryColumnId[] = [
+  "graph",
+  "description",
+  "hash",
+  "author",
+  "date",
+];
+
+const HISTORY_COLUMN_LABELS: Record<HistoryColumnId, string> = {
+  graph: "Graph",
+  description: "Description",
+  hash: "Hash",
+  author: "Author",
+  date: "Date",
+};
+
+const DEFAULT_HISTORY_COLUMN_WIDTHS: Record<HistoryColumnId, number> = {
+  graph: 96,
+  description: 460,
+  hash: 76,
+  author: 140,
+  date: 140,
+};
+
+const MIN_HISTORY_COLUMN_WIDTHS: Record<HistoryColumnId, number> = {
+  graph: 56,
+  description: 140,
+  hash: 60,
+  author: 80,
+  date: 96,
+};
 
 const IS_DEV = import.meta.env.DEV;
 const STORAGE_TABS_KEY = IS_DEV ? "cdgit.dev.openTabs" : "easygit.openTabs";
@@ -133,6 +166,8 @@ const STORAGE_RECENT_KEY = IS_DEV ? "cdgit.dev.recentRepos" : "easygit.recentRep
 const STORAGE_THEME_KEY = IS_DEV ? "cdgit.dev.theme" : "cdgit.theme";
 const STORAGE_GRAPH_ORDER_KEY = IS_DEV ? "cdgit.dev.graphOrder" : "cdgit.graphOrder";
 const STORAGE_GRAPH_LANES_KEY = IS_DEV ? "cdgit.dev.graphLanes" : "cdgit.graphLanes";
+const STORAGE_HISTORY_COLUMNS_KEY = IS_DEV ? "cdgit.dev.historyColumns" : "cdgit.historyColumns";
+const STORAGE_HISTORY_COL_WIDTHS_KEY = IS_DEV ? "cdgit.dev.historyColWidths" : "cdgit.historyColWidths";
 
 function getRepoFolderName(repoPath: string): string {
   const cleaned = repoPath.replace(/[\\/]+$/, "");
@@ -228,6 +263,165 @@ function App() {
       // ignore storage errors
     }
     await reloadGraphOnly(graphOrderRef.current, nextLanes);
+  };
+
+  const [historyColumns, setHistoryColumns] = useState<HistoryColumnId[]>(() => {
+    const saved = readJsonStorage<unknown>(STORAGE_HISTORY_COLUMNS_KEY, null);
+    if (
+      Array.isArray(saved) &&
+      saved.length === DEFAULT_HISTORY_COLUMNS.length &&
+      DEFAULT_HISTORY_COLUMNS.every((id) => saved.includes(id))
+    ) {
+      return saved as HistoryColumnId[];
+    }
+    return DEFAULT_HISTORY_COLUMNS;
+  });
+
+  const [historyColumnWidths, setHistoryColumnWidths] = useState<Record<HistoryColumnId, number>>(() => {
+    const saved = readJsonStorage<Record<string, unknown>>(STORAGE_HISTORY_COL_WIDTHS_KEY, {});
+    const merged = { ...DEFAULT_HISTORY_COLUMN_WIDTHS };
+    for (const id of DEFAULT_HISTORY_COLUMNS) {
+      const val = saved?.[id];
+      if (typeof val === "number" && Number.isFinite(val)) {
+        merged[id] = Math.max(MIN_HISTORY_COLUMN_WIDTHS[id], Math.round(val));
+      }
+    }
+    return merged;
+  });
+
+  const historyColHeaderRefs = useRef<Map<HistoryColumnId, HTMLTableCellElement>>(new Map());
+  const historyColumnWidthsRef = useRef(historyColumnWidths);
+  historyColumnWidthsRef.current = historyColumnWidths;
+  const [draggingHistoryCol, setDraggingHistoryCol] = useState<HistoryColumnId | null>(null);
+  const [historyColDropIndicator, setHistoryColDropIndicator] = useState<{
+    colId: HistoryColumnId;
+    side: "left" | "right";
+  } | null>(null);
+
+  const handleHistoryColumnResizeStart = (
+    e: React.MouseEvent,
+    colId: HistoryColumnId,
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startX = e.clientX;
+    const headerEl = historyColHeaderRefs.current.get(colId);
+    const startWidth = headerEl
+      ? headerEl.getBoundingClientRect().width
+      : historyColumnWidthsRef.current[colId];
+    const minWidth = MIN_HISTORY_COLUMN_WIDTHS[colId];
+    const prevCursor = document.body.style.cursor;
+    const prevUserSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    let latestWidth = Math.max(minWidth, Math.round(startWidth));
+
+    const onMouseMove = (ev: MouseEvent) => {
+      latestWidth = Math.max(minWidth, Math.round(startWidth + (ev.clientX - startX)));
+      setHistoryColumnWidths((prev) => {
+        if (prev[colId] === latestWidth) return prev;
+        return { ...prev, [colId]: latestWidth };
+      });
+    };
+
+    const onMouseUp = () => {
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onMouseUp);
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevUserSelect;
+      try {
+        const finalWidths = { ...historyColumnWidthsRef.current, [colId]: latestWidth };
+        localStorage.setItem(STORAGE_HISTORY_COL_WIDTHS_KEY, JSON.stringify(finalWidths));
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
+  };
+
+  const handleHistoryColumnDragStart = (
+    e: React.MouseEvent,
+    colId: HistoryColumnId,
+  ) => {
+    if (e.button !== 0) return;
+    const startX = e.clientX;
+    let isDragging = false;
+    let currentIndicator: { colId: HistoryColumnId; side: "left" | "right" } | null = null;
+    const prevCursor = document.body.style.cursor;
+    const prevUserSelect = document.body.style.userSelect;
+
+    const onMouseMove = (ev: MouseEvent) => {
+      if (!isDragging && Math.abs(ev.clientX - startX) > 5) {
+        isDragging = true;
+        setDraggingHistoryCol(colId);
+        document.body.style.cursor = "grabbing";
+        document.body.style.userSelect = "none";
+      }
+      if (!isDragging) return;
+
+      let bestTarget: { colId: HistoryColumnId; side: "left" | "right" } | null = null;
+      for (const candidate of historyColumns) {
+        const el = historyColHeaderRefs.current.get(candidate);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (ev.clientX >= rect.left && ev.clientX <= rect.right) {
+          const mid = rect.left + rect.width / 2;
+          bestTarget = {
+            colId: candidate,
+            side: ev.clientX < mid ? "left" : "right",
+          };
+          break;
+        }
+      }
+      if (!bestTarget && historyColumns.length > 0) {
+        const firstEl = historyColHeaderRefs.current.get(historyColumns[0]);
+        const lastEl = historyColHeaderRefs.current.get(historyColumns[historyColumns.length - 1]);
+        if (firstEl && ev.clientX < firstEl.getBoundingClientRect().left) {
+          bestTarget = { colId: historyColumns[0], side: "left" };
+        } else if (lastEl && ev.clientX > lastEl.getBoundingClientRect().right) {
+          bestTarget = { colId: historyColumns[historyColumns.length - 1], side: "right" };
+        }
+      }
+
+      if (bestTarget && bestTarget.colId === colId) {
+        bestTarget = null;
+      }
+      currentIndicator = bestTarget;
+      setHistoryColDropIndicator(bestTarget);
+    };
+
+    const onMouseUp = () => {
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onMouseUp);
+      if (isDragging) {
+        document.body.style.cursor = prevCursor;
+        document.body.style.userSelect = prevUserSelect;
+        if (currentIndicator) {
+          const { colId: targetId, side } = currentIndicator;
+          setHistoryColumns((prev) => {
+            const without = prev.filter((id) => id !== colId);
+            const targetIdx = without.indexOf(targetId);
+            if (targetIdx === -1) return prev;
+            const insertIdx = side === "left" ? targetIdx : targetIdx + 1;
+            without.splice(insertIdx, 0, colId);
+            try {
+              localStorage.setItem(STORAGE_HISTORY_COLUMNS_KEY, JSON.stringify(without));
+            } catch {
+              // ignore storage errors
+            }
+            return without;
+          });
+        }
+      }
+      setDraggingHistoryCol(null);
+      setHistoryColDropIndicator(null);
+    };
+
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
   };
 
   useEffect(() => {
@@ -413,13 +607,8 @@ function App() {
   function formatDate(timestamp: number) {
     if (!timestamp) return "—";
     const date = new Date(timestamp * 1000);
-    return date.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
   }
 
   async function loadRepository(
@@ -2850,17 +3039,60 @@ function App() {
 
             {/* COMMIT GRAPH TABLE (Occupies remaining vertical space, 50% by default) */}
             <div className="flex-1 min-h-0 overflow-auto">
-              <table className="w-full border-collapse text-left text-xs table-fixed">
-                <thead className="sticky top-0 bg-[#1e1e22] text-zinc-400 border-b border-zinc-800 z-10 text-[11px]">
+              <table
+                className="border-collapse text-left text-xs table-fixed"
+                style={{
+                  width: `${historyColumns.reduce((sum, id) => sum + historyColumnWidths[id], 0)}px`,
+                  minWidth: "100%",
+                }}
+              >
+                <thead className="sticky top-0 bg-[#1e1e22] text-zinc-400 border-b border-zinc-800 z-10 text-[11px] select-none">
                   <tr>
-                    <th className="py-1 px-3 font-semibold w-24">Graph</th>
-                    <th className="py-1 px-3 font-semibold">Description</th>
-                    <th className="py-1 px-3 font-semibold w-20">Hash</th>
-                    <th className="py-1 px-3 font-semibold w-36">Author</th>
-                    <th className="py-1 px-3 font-semibold w-36">Date</th>
+                    {historyColumns.map((colId) => {
+                      const isDragging = draggingHistoryCol === colId;
+                      const showLeftDrop =
+                        historyColDropIndicator?.colId === colId &&
+                        historyColDropIndicator.side === "left";
+                      const showRightDrop =
+                        historyColDropIndicator?.colId === colId &&
+                        historyColDropIndicator.side === "right";
+                      return (
+                        <th
+                          key={colId}
+                          ref={(el) => {
+                            if (el) {
+                              historyColHeaderRefs.current.set(colId, el);
+                            } else {
+                              historyColHeaderRefs.current.delete(colId);
+                            }
+                          }}
+                          style={{ width: `${historyColumnWidths[colId]}px` }}
+                          onMouseDown={(e) => handleHistoryColumnDragStart(e, colId)}
+                          className={`relative py-1 px-2.5 font-semibold border-r border-zinc-800/70 last:border-r-0 cursor-grab active:cursor-grabbing transition-colors hover:bg-zinc-800/50 ${
+                            isDragging ? "opacity-50 bg-zinc-800/60" : ""
+                          }`}
+                          title="Drag to reorder column; drag right border to resize"
+                        >
+                          {showLeftDrop && (
+                            <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-0.5 bg-sky-400 z-30" />
+                          )}
+                          {showRightDrop && (
+                            <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-0.5 bg-sky-400 z-30" />
+                          )}
+                          <span className="truncate block pr-1.5">
+                            {HISTORY_COLUMN_LABELS[colId]}
+                          </span>
+                          <div
+                            onMouseDown={(e) => handleHistoryColumnResizeStart(e, colId)}
+                            className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-sky-500/70 active:bg-sky-400 transition-colors z-20"
+                            title={`Drag to resize ${HISTORY_COLUMN_LABELS[colId]}`}
+                          />
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-800/40 font-normal">
+                <tbody className="font-normal">
                   {commits.map((c) => {
                     const isUncommitted = c.hash === "uncommitted";
                     const isSelected = selectedCommit?.hash === c.hash;
@@ -2886,76 +3118,96 @@ function App() {
                         }}
                         className={`cursor-pointer transition-colors ${
                           isSelected
-                            ? "bg-blue-600/20 text-zinc-100 font-medium"
+                            ? "bg-blue-600/20 text-zinc-100"
                             : isUncommitted
                             ? "hover:bg-amber-950/20 text-amber-300"
                             : "hover:bg-zinc-800/50 text-zinc-300"
                         }`}
-                        style={{ height: "26px" }}
+                        style={{ height: "20px" }}
                       >
-                        {/* Grafo SVG */}
-                        <td className="p-0 align-middle">
-                          <GraphCell
-                            node_col={c.node_col}
-                            color_index={c.color_index}
-                            max_col={c.max_col}
-                            segments={c.segments}
-                            isSelected={isSelected}
-                            isUncommitted={isUncommitted}
-                          />
-                        </td>
-
-                        {/* Mensaje + Badges de Ramas */}
-                        <td className="py-0.5 px-3 truncate font-medium">
-                          <div className="flex items-center space-x-1.5 overflow-hidden">
-                            {isUncommitted ? (
-                              <span className="font-semibold text-amber-400 italic flex items-center space-x-1.5">
-                                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
-                                <span>Uncommitted changes</span>
-                              </span>
-                            ) : (
-                              <>
-                                {c.refs.map((ref) => {
-                                  const isTag = ref.startsWith("tag: ");
-                                  const displayRef = isTag ? ref.slice(5) : ref;
-                                  return (
-                                    <span
-                                      key={ref}
-                                      className={`text-[9px] px-1.5 py-0.2 rounded-full font-semibold shrink-0 inline-flex items-center space-x-1 ${
-                                        ref.includes("HEAD")
-                                          ? "bg-sky-500/20 text-sky-300 border border-sky-500/40"
-                                          : isTag
-                                          ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                                          : ref.includes("origin/")
-                                          ? "bg-purple-500/20 text-purple-300 border border-purple-500/40"
-                                          : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                                      }`}
-                                    >
-                                      {isTag && <Tag size={9} className="shrink-0" />}
-                                      <span>{displayRef}</span>
-                                    </span>
-                                  );
-                                })}
-                                <span className="truncate">{c.summary}</span>
-                              </>
-                            )}
-                          </div>
-                        </td>
-
-                        {/* Hash */}
-                        <td className="py-0.5 px-3 font-mono text-zinc-400 text-[11px]">
-                          {isUncommitted ? "—" : c.short_hash}
-                        </td>
-
-                        {/* Autor */}
-                        <td className="py-0.5 px-3 truncate text-zinc-400 text-[11px]">
-                          {isUncommitted ? "—" : c.author_name}
-                        </td>
-
-                        {/* Fecha */}
-                        <td className="py-0.5 px-3 text-zinc-500 text-[11px] truncate">
-                          {isUncommitted ? "—" : formatDate(c.timestamp)}
-                        </td>
+                        {historyColumns.map((colId) => {
+                          switch (colId) {
+                            case "graph":
+                              return (
+                                <td key={colId} className="p-0 align-middle overflow-hidden">
+                                  <GraphCell
+                                    node_col={c.node_col}
+                                    color_index={c.color_index}
+                                    max_col={c.max_col}
+                                    segments={c.segments}
+                                    isSelected={isSelected}
+                                    isUncommitted={isUncommitted}
+                                  />
+                                </td>
+                              );
+                            case "description":
+                              return (
+                                <td key={colId} className="py-0 px-2.5 truncate font-normal leading-tight">
+                                  <div className="flex items-center space-x-1.5 overflow-hidden">
+                                    {isUncommitted ? (
+                                      <span className="font-semibold text-amber-400 italic flex items-center space-x-1.5">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                                        <span>Uncommitted changes</span>
+                                      </span>
+                                    ) : (
+                                      <>
+                                        {c.refs.map((ref) => {
+                                          const isTag = ref.startsWith("tag: ");
+                                          const displayRef = isTag ? ref.slice(5) : ref;
+                                          return (
+                                            <span
+                                              key={ref}
+                                              className={`text-[9px] leading-none px-1.5 py-[1px] rounded-full font-semibold shrink-0 inline-flex items-center space-x-1 ${
+                                                ref.includes("HEAD")
+                                                  ? "bg-sky-500/20 text-sky-300 border border-sky-500/40"
+                                                  : isTag
+                                                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                                                  : ref.includes("origin/")
+                                                  ? "bg-purple-500/20 text-purple-300 border border-purple-500/40"
+                                                  : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                                              }`}
+                                            >
+                                              {isTag && <Tag size={9} className="shrink-0" />}
+                                              <span>{displayRef}</span>
+                                            </span>
+                                          );
+                                        })}
+                                        <span className="truncate">{c.summary}</span>
+                                      </>
+                                    )}
+                                  </div>
+                                </td>
+                              );
+                            case "hash":
+                              return (
+                                <td key={colId} className="py-0 px-2.5 font-mono text-zinc-400 text-[11px] truncate leading-tight">
+                                  {isUncommitted ? "—" : c.short_hash}
+                                </td>
+                              );
+                            case "author": {
+                              const authorDisplay = isUncommitted
+                                ? "—"
+                                : c.author_email
+                                ? `${c.author_name} <${c.author_email}>`
+                                : c.author_name;
+                              return (
+                                <td
+                                  key={colId}
+                                  className="py-0 px-2.5 truncate text-zinc-400 text-[11px] leading-tight"
+                                  title={isUncommitted ? undefined : authorDisplay}
+                                >
+                                  {authorDisplay}
+                                </td>
+                              );
+                            }
+                            case "date":
+                              return (
+                                <td key={colId} className="py-0 px-2.5 text-zinc-500 text-[11px] truncate leading-tight">
+                                  {isUncommitted ? "—" : formatDate(c.timestamp)}
+                                </td>
+                              );
+                          }
+                        })}
                       </tr>
                     );
                   })}
