@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-27
+
+### Added
+- **Graph Ordering & Lane Layout Controls:** Added persistent `Order` (`Date` via `--date-order` by default, or `Topo` via `--topo-order`) and `Lanes` (`Fixed` by default, or `Compact` SourceTree/OpenIDEA style) selectors in the History toolbar.
+- **Virtualized Commit History & On-Demand Jump:** Virtualized the commit table with automatic infinite scrolling and `find_commit_index` backend lookup so selecting any branch or tag smoothly scrolls to and selects its target commit—even thousands of commits deep—with a live loading spinner.
+- **Customizable History Columns & Resizable Sidebar:** Added drag-and-drop column reordering, adjacent-column border resizing, and a resizable Explorer sidebar (`170px`–`520px`), all persisted in `localStorage`.
+- **Collapsible Explorer & Default Remote:** Made `Branches`, `Remote`, `Tags`, and `Stashes` collapsible and collapsed by default on first open, remembering per-repository expanded state in `localStorage`. Added per-repository default remote support (`origin` automatically prioritized when present, customizable from the remote context menu and **Manage Remotes**).
+- **Typography & Monospace Font Selector:** Bundled **Inter** as the UI font and added a live **Monospace Font** selector (under the gear/appearance menu) for source-code views (diffs and hook script editor) with **JetBrains Mono** (default), **Noto Mono**, **Roboto Mono**, **Comic Mono**, **Ubuntu Mono**, and **IBM Plex Mono**.
+
+### Changed
+- **History & Sidebar Polish:** Tightened commit rows to `20px` without horizontal row dividers for continuous graph lines, switched commit dates to `dd/MM/yyyy HH:mm` and authors to `name <email>`, cleaned up the tag list (moving delete and commit hash into the context menu), renamed `Local Branches` to `Branches`, and switched non-code UI text from monospace to the regular UI font.
+- **Frontend Code Splitting:** Configured Vite 8 / Rolldown `codeSplitting` groups (`react-vendor`, `tauri-vendor`, `vendor`) to keep production chunks compact.
+
+### Fixed
+- **UI Freeze on Window Focus:** Converted all Tauri backend commands to `async fn` using `tauri::async_runtime::spawn_blocking` so Git operations never block the main UI thread, and added a 5-second focus-refresh cooldown without redundant repo revalidation on every window focus.
+- **Commit Graph Accuracy:** Fixed premature branch merging above the actual parent commit, duplicate-lane convergence into shared ancestors, and stale color reuse on recycled lanes.
+
+### Security
+- **Path Traversal Prevention:** Added strict repository-containment validation (`resolve_repo_file_path`) for working-tree diff reads and untracked file discards.
+- **Hook Test Shell Hardening:** Passed `sample_branch` via environment variable (`CDGIT_SAMPLE_BRANCH`) instead of interpolating into a POSIX `sh` string in `test_prepare_commit_msg_hook`.
+- **Content Security Policy & Input Validation:** Enabled a restrictive Tauri WebView CSP, added Git argument validation rejecting leading `-` / NUL bytes on tag and commit operations, and restricted GitHub release URLs in the update checker to `https://github.com/formatocd/cd-git/`.
+
 ## [1.0.1] - 2026-12-21
 
 ### Fixed
@@ -37,5 +59,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added strict URL character validation before launching external browsers and `--` option separators in `git clone` / `git ls-remote` to prevent Git argument injection.
 - Updated `vite` to `8.4.4` to resolve `GHSA-p4f5-76q4-ffq7` and synchronized Tauri v2 dependencies.
 
-[Unreleased]: https://github.com/formatocd/cd-git/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/formatocd/cd-git/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/formatocd/cd-git/releases/tag/v1.1.0
 [1.0.1]: https://github.com/formatocd/cd-git/releases/tag/v1.0.1

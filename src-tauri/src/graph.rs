@@ -104,7 +104,7 @@ pub fn compute_graph(commits: Vec<Commit>, compact: bool) -> Vec<CommitWithGraph
             let mut compacted_lanes = Vec::with_capacity(active_lanes.len());
             let mut compacted_colors = Vec::with_capacity(lane_colors.len());
 
-            for (old_col, (lane, color)) in active_lanes.into_iter().zip(lane_colors.into_iter()).enumerate() {
+            for (old_col, (lane, color)) in active_lanes.into_iter().zip(lane_colors).enumerate() {
                 if lane.is_some() {
                     let new_col = compacted_lanes.len();
                     old_to_new[old_col] = Some(new_col);

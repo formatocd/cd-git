@@ -22,15 +22,15 @@
 
 ## Features
 
-- **Visual Commit History & Graph:** Interactive multi-branch commit graph with commit inspection, file tree/flat views, unified diffs, and context menu actions (Checkout, Create Branch, Create Tag, Cherry-pick, Revert, Reset, Copy Hash).
+- **Visual Commit History & Graph:** Interactive multi-branch virtualized commit graph with infinite scrolling, selectable `Date` (`--date-order`) / `Topo` (`--topo-order`) ordering, `Fixed` / `Compact` lane layouts, drag-and-drop reorderable & resizable columns, commit inspection, file tree/flat views, unified diffs, and context menu actions (Checkout, Create Branch, Create Tag, Cherry-pick, Revert, Reset, Copy Hash).
 - **Working Copy & Staging:** Stage, unstage, or discard individual files, batches, or individual diff hunks; commit and amend commits with quick conflict resolution (Ours / Theirs / Mark Resolved).
-- **Branches, Remotes & Sync:** Create, checkout, merge, and delete local or remote branches; Fetch, Pull, and Push with ahead/behind indicators and operation progress/result modals.
-- **Tags & Stashes:** Create, inspect, push, and delete local/remote tags; create, inspect diffs, apply, pop, and drop stashes.
+- **Branches, Remotes & Sync:** Collapsible, per-repository persistent Explorer sidebar (resizable) with default remote prioritization (`origin` by default, configurable per repo); create, checkout, merge, and delete local or remote branches; Fetch, Pull, and Push with ahead/behind indicators and non-blocking async Git execution.
+- **Tags & Stashes:** Create, inspect, jump-to-commit (at any depth), push, and delete local/remote tags; create, inspect diffs, apply, pop, and drop stashes.
 - **Workflow Manager:** Configurable **GitHub Flow** and **Git Flow** support directly from the toolbar.
 - **Commit Message Hook Generator:** Built-in `prepare-commit-msg` hook editor with presets for **GitHub / GitLab**, **Jira**, and **Custom Scripts**, including live commit message previews.
 - **Multi-Repository Tabs:** Manage multiple repositories in reorderable drag-and-drop tabs, persistent recent repositories list, and unified **Add / Clone / Create** modal with repository validation.
 - **Repository Utilities:** Quick access to **Sources** (File Explorer), **Remote** (opens GitHub, GitLab, or Bitbucket in browser), **Terminal** (Git Bash / PowerShell / WSL on Windows, Terminal on macOS/Linux), and **Repository Settings** (remotes management, custom tab title, local `user.name`/`user.email`).
-- **Themes & Polish:** **Light**, **Dark**, and **System** theme modes, automatic Git availability detection, and GitHub Releases update checker.
+- **Themes, Typography & Polish:** **Light**, **Dark**, and **System** theme modes, bundled **Inter** UI typography with selectable monospace fonts (**JetBrains Mono**, **Noto Mono**, **Roboto Mono**, **Comic Mono**, **Ubuntu Mono**, **IBM Plex Mono**) for diffs and scripts, automatic Git availability detection, and GitHub Releases update checker.
 
 ## Download
 

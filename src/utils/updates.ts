@@ -64,7 +64,7 @@ export async function getCurrentAppVersion(): Promise<string> {
   } catch {
     // Fallback when running outside Tauri
   }
-  return normalizeVersion(packageJson.version || "1.0.1");
+  return normalizeVersion(packageJson.version || "1.1.0");
 }
 
 export async function checkForUpdates(): Promise<UpdateInfo> {
@@ -103,10 +103,15 @@ export async function checkForUpdates(): Promise<UpdateInfo> {
   const latestVersion = normalizeVersion(data.tag_name || currentVersion);
   const hasUpdate = compareSemver(latestVersion, currentVersion) > 0;
 
+  const safeReleaseUrl =
+    data.html_url && data.html_url.startsWith("https://github.com/formatocd/cd-git/")
+      ? data.html_url
+      : GITHUB_RELEASES_PAGE;
+
   return {
     currentVersion,
     latestVersion,
-    releaseUrl: data.html_url || GITHUB_RELEASES_PAGE,
+    releaseUrl: safeReleaseUrl,
     releaseName: data.name || `v${latestVersion}`,
     releaseNotes: (data.body || "").trim(),
     publishedAt: data.published_at,

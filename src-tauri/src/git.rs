@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
 #[cfg(windows)]
@@ -24,6 +24,44 @@ fn create_git_command(repo_path: &str) -> Command {
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
     cmd
+}
+
+/// Validates that a repository-relative file path cannot escape `repo_path`
+/// via absolute paths, parent traversal (`..`), or symlinks pointing outside.
+fn resolve_repo_file_path(repo_path: &str, file_path: &str) -> Result<PathBuf, String> {
+    if file_path.is_empty() || file_path.contains('\0') {
+        return Err("Invalid file path.".to_string());
+    }
+    let rel = Path::new(file_path);
+    if rel.is_absolute() {
+        return Err("File path must be relative to the repository.".to_string());
+    }
+    for comp in rel.components() {
+        if matches!(comp, Component::ParentDir | Component::RootDir | Component::Prefix(_)) {
+            return Err("File path cannot escape the repository directory.".to_string());
+        }
+    }
+
+    let base = Path::new(repo_path);
+    let joined = base.join(rel);
+    if let (Ok(canon_base), Ok(canon_target)) = (fs::canonicalize(base), fs::canonicalize(&joined))
+        && !canon_target.starts_with(&canon_base)
+    {
+        return Err("Resolved file path is outside the repository directory.".to_string());
+    }
+    Ok(joined)
+}
+
+/// Rejects git arguments that could be interpreted as CLI options (leading `-`) or contain NUL bytes.
+fn validate_git_arg<'a>(value: &'a str, label: &str) -> Result<&'a str, String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Err(format!("{} cannot be empty.", label));
+    }
+    if trimmed.starts_with('-') || trimmed.contains('\0') {
+        return Err(format!("Invalid {}: '{}'.", label, trimmed));
+    }
+    Ok(trimmed)
 }
 
 pub fn is_git_repo(path: &str) -> bool {
@@ -507,7 +545,7 @@ pub fn get_working_file_diff(
     }
 
     // Check if the file on disk has unresolved merge conflict markers
-    let full_path = Path::new(repo_path).join(file_path);
+    let full_path = resolve_repo_file_path(repo_path, file_path)?;
     if let Ok(content) = fs::read_to_string(&full_path)
         && content.contains("<<<<<<<")
         && content.contains("=======")
@@ -561,7 +599,7 @@ pub fn get_working_file_diff(
         Ok(String::from_utf8_lossy(&output.stdout).to_string())
     } else {
         // Untracked file: synthesize diff
-        let full_path = Path::new(repo_path).join(file_path);
+        let full_path = resolve_repo_file_path(repo_path, file_path)?;
         match fs::read_to_string(&full_path) {
             Ok(content) => {
                 let lines: Vec<&str> = content.lines().collect();
@@ -679,7 +717,7 @@ pub fn discard_file_changes(repo_path: &str, file_path: &str) -> Result<(), Stri
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
-    let full_path = Path::new(repo_path).join(file_path);
+    let full_path = resolve_repo_file_path(repo_path, file_path)?;
 
     // Check if file exists in HEAD
     let in_head = create_git_command(repo_path)
@@ -1729,10 +1767,7 @@ pub fn create_tag(
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
-    let tag_name = name.trim();
-    if tag_name.is_empty() {
-        return Err("Tag name cannot be empty.".to_string());
-    }
+    let tag_name = validate_git_arg(name, "Tag name")?;
 
     let mut args: Vec<String> = vec!["tag".to_string()];
     if let Some(msg) = message {
@@ -1752,6 +1787,7 @@ pub fn create_tag(
     if let Some(t) = target {
         let trimmed_target = t.trim();
         if !trimmed_target.is_empty() {
+            validate_git_arg(trimmed_target, "Tag target")?;
             args.push(trimmed_target.to_string());
         }
     }
@@ -1778,8 +1814,9 @@ pub fn delete_tag(repo_path: &str, name: &str) -> Result<String, String> {
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
+    let tag_name = validate_git_arg(name, "Tag name")?;
     let output = create_git_command(repo_path)
-        .args(["tag", "-d", name.trim()])
+        .args(["tag", "-d", tag_name])
         .output()
         .map_err(|e| format!("Failed to delete tag: {}", e))?;
 
@@ -1800,9 +1837,11 @@ pub fn delete_remote_tag(repo_path: &str, remote: &str, name: &str) -> Result<St
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
-    let ref_spec = format!("refs/tags/{}", name.trim());
+    let remote_name = validate_git_arg(remote, "Remote name")?;
+    let tag_name = validate_git_arg(name, "Tag name")?;
+    let ref_spec = format!("refs/tags/{}", tag_name);
     let output = create_git_command(repo_path)
-        .args(["push", remote.trim(), "--delete", &ref_spec])
+        .args(["push", remote_name, "--delete", &ref_spec])
         .output()
         .map_err(|e| format!("Failed to delete remote tag: {}", e))?;
 
@@ -1887,8 +1926,9 @@ pub fn checkout_commit(repo_path: &str, hash: &str) -> Result<String, String> {
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
+    let commit_hash = validate_git_arg(hash, "Commit hash")?;
     let output = create_git_command(repo_path)
-        .args(["checkout", hash.trim()])
+        .args(["checkout", commit_hash])
         .output()
         .map_err(|e| format!("Failed to checkout commit: {}", e))?;
 
@@ -1934,8 +1974,9 @@ pub fn cherry_pick_commit(repo_path: &str, hash: &str) -> Result<MergeResult, St
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
+    let commit_hash = validate_git_arg(hash, "Commit hash")?;
     let output = create_git_command(repo_path)
-        .args(["cherry-pick", hash.trim()])
+        .args(["cherry-pick", commit_hash])
         .output()
         .map_err(|e| format!("Failed to cherry-pick commit: {}", e))?;
 
@@ -1968,8 +2009,9 @@ pub fn revert_commit(repo_path: &str, hash: &str) -> Result<MergeResult, String>
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
+    let commit_hash = validate_git_arg(hash, "Commit hash")?;
     let output = create_git_command(repo_path)
-        .args(["revert", "--no-edit", hash.trim()])
+        .args(["revert", "--no-edit", commit_hash])
         .output()
         .map_err(|e| format!("Failed to revert commit: {}", e))?;
 
@@ -2009,8 +2051,9 @@ pub fn reset_to_commit(repo_path: &str, hash: &str, mode: &str) -> Result<String
         other => return Err(format!("Invalid reset mode: '{}'", other)),
     };
 
+    let commit_hash = validate_git_arg(hash, "Commit hash")?;
     let output = create_git_command(repo_path)
-        .args(["reset", flag, hash.trim()])
+        .args(["reset", flag, commit_hash])
         .output()
         .map_err(|e| format!("Failed to reset to commit: {}", e))?;
 
@@ -2718,11 +2761,9 @@ pub fn test_prepare_commit_msg_hook(
     let msg_path = tmp_dir.join(format!("easy_git_msg_test_{}.txt", ts));
 
     let normalized = content.replace("\r\n", "\n");
-    let script_to_run = if let Some(branch) = sample_branch.map(|b| b.trim()).filter(|b| !b.is_empty()) {
-        let shim = format!(
-            "git() {{\n  if [ \"$1\" = \"symbolic-ref\" ] || [ \"$1\" = \"rev-parse\" ]; then\n    printf \"%s\\n\" \"{}\"\n    return 0\n  fi\n  command git \"$@\"\n}}\n",
-            branch.replace('"', "")
-        );
+    let sample_branch_clean = sample_branch.map(|b| b.trim()).filter(|b| !b.is_empty());
+    let script_to_run = if sample_branch_clean.is_some() {
+        let shim = "git() {\n  if [ \"$1\" = \"symbolic-ref\" ] || [ \"$1\" = \"rev-parse\" ]; then\n    printf \"%s\\n\" \"$CDGIT_SAMPLE_BRANCH\"\n    return 0\n  fi\n  command git \"$@\"\n}\n";
         if let Some(rest) = normalized.strip_prefix("#!/bin/sh\n") {
             format!("#!/bin/sh\n{}{}", shim, rest)
         } else {
@@ -2753,6 +2794,9 @@ pub fn test_prepare_commit_msg_hook(
             .arg(&script_path)
             .arg(&msg_path)
             .arg("");
+        if let Some(branch) = sample_branch_clean {
+            cmd.env("CDGIT_SAMPLE_BRANCH", branch);
+        }
         #[cfg(windows)]
         cmd.creation_flags(CREATE_NO_WINDOW);
         cmd.output()
