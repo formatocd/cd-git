@@ -18,13 +18,22 @@ fn open_repository(path: String) -> Result<RepoSummary, String> {
 }
 
 #[tauri::command]
-fn get_commits(path: String, limit: Option<usize>) -> Result<Vec<Commit>, String> {
-    git::get_commits(&path, limit)
+fn get_commits(
+    path: String,
+    limit: Option<usize>,
+    order: Option<String>,
+) -> Result<Vec<Commit>, String> {
+    git::get_commits(&path, limit, order.as_deref())
 }
 
 #[tauri::command]
-fn get_commit_graph(path: String, limit: Option<usize>) -> Result<Vec<CommitWithGraph>, String> {
-    git::get_commits_with_graph(&path, limit)
+fn get_commit_graph(
+    path: String,
+    limit: Option<usize>,
+    order: Option<String>,
+    compact: Option<bool>,
+) -> Result<Vec<CommitWithGraph>, String> {
+    git::get_commits_with_graph(&path, limit, order.as_deref(), compact)
 }
 
 #[tauri::command]

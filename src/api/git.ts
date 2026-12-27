@@ -137,12 +137,24 @@ export async function openRepository(path: string): Promise<RepoSummary> {
   return invoke<RepoSummary>("open_repository", { path });
 }
 
-export async function getCommits(path: string, limit?: number): Promise<Commit[]> {
-  return invoke<Commit[]>("get_commits", { path, limit });
+export type GraphOrder = "date" | "topo";
+export type GraphLanesMode = "fixed" | "compact";
+
+export async function getCommits(
+  path: string,
+  limit?: number,
+  order: GraphOrder = "date",
+): Promise<Commit[]> {
+  return invoke<Commit[]>("get_commits", { path, limit, order });
 }
 
-export async function getCommitGraph(path: string, limit?: number): Promise<CommitWithGraph[]> {
-  return invoke<CommitWithGraph[]>("get_commit_graph", { path, limit });
+export async function getCommitGraph(
+  path: string,
+  limit?: number,
+  order: GraphOrder = "date",
+  compact: boolean = false,
+): Promise<CommitWithGraph[]> {
+  return invoke<CommitWithGraph[]>("get_commit_graph", { path, limit, order, compact });
 }
 
 export async function getBranches(path: string): Promise<Branch[]> {

@@ -40,6 +40,8 @@ import {
   MergeResult,
   RepoSummary,
   CommitWithGraph,
+  GraphOrder,
+  GraphLanesMode,
   Branch,
   FileChange,
   RemoteInfo,
@@ -129,6 +131,8 @@ const STORAGE_TABS_KEY = IS_DEV ? "cdgit.dev.openTabs" : "easygit.openTabs";
 const STORAGE_ACTIVE_KEY = IS_DEV ? "cdgit.dev.activeRepoPath" : "easygit.activeRepoPath";
 const STORAGE_RECENT_KEY = IS_DEV ? "cdgit.dev.recentRepos" : "easygit.recentRepos";
 const STORAGE_THEME_KEY = IS_DEV ? "cdgit.dev.theme" : "cdgit.theme";
+const STORAGE_GRAPH_ORDER_KEY = IS_DEV ? "cdgit.dev.graphOrder" : "cdgit.graphOrder";
+const STORAGE_GRAPH_LANES_KEY = IS_DEV ? "cdgit.dev.graphLanes" : "cdgit.graphLanes";
 
 function getRepoFolderName(repoPath: string): string {
   const cleaned = repoPath.replace(/[\\/]+$/, "");
@@ -158,6 +162,73 @@ function App() {
     }
     return "dark";
   });
+
+  const [graphOrder, setGraphOrder] = useState<GraphOrder>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_GRAPH_ORDER_KEY);
+      if (saved === "date" || saved === "topo") {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return "date";
+  });
+  const graphOrderRef = useRef<GraphOrder>(graphOrder);
+
+  const [graphLanes, setGraphLanes] = useState<GraphLanesMode>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_GRAPH_LANES_KEY);
+      if (saved === "fixed" || saved === "compact") {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return "fixed";
+  });
+  const graphLanesRef = useRef<GraphLanesMode>(graphLanes);
+
+  const reloadGraphOnly = async (nextOrder: GraphOrder, nextLanes: GraphLanesMode) => {
+    const targetPath = activeRepoPathRef.current;
+    if (!targetPath) return;
+    try {
+      const repoCommits = await getCommitGraph(targetPath, 100, nextOrder, nextLanes === "compact");
+      if (
+        activeRepoPathRef.current === targetPath &&
+        graphOrderRef.current === nextOrder &&
+        graphLanesRef.current === nextLanes
+      ) {
+        setCommits(repoCommits);
+      }
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
+  const handleGraphOrderChange = async (nextOrder: GraphOrder) => {
+    if (nextOrder === graphOrderRef.current) return;
+    graphOrderRef.current = nextOrder;
+    setGraphOrder(nextOrder);
+    try {
+      localStorage.setItem(STORAGE_GRAPH_ORDER_KEY, nextOrder);
+    } catch {
+      // ignore storage errors
+    }
+    await reloadGraphOnly(nextOrder, graphLanesRef.current);
+  };
+
+  const handleGraphLanesChange = async (nextLanes: GraphLanesMode) => {
+    if (nextLanes === graphLanesRef.current) return;
+    graphLanesRef.current = nextLanes;
+    setGraphLanes(nextLanes);
+    try {
+      localStorage.setItem(STORAGE_GRAPH_LANES_KEY, nextLanes);
+    } catch {
+      // ignore storage errors
+    }
+    await reloadGraphOnly(graphOrderRef.current, nextLanes);
+  };
 
   useEffect(() => {
     try {
@@ -366,7 +437,7 @@ function App() {
       const repoSummary = await openRepository(path);
       const [repoBranches, repoCommits, repoRemotes, ab, repoStashes, repoTags] = await Promise.all([
         getBranches(path),
-        getCommitGraph(path, 100),
+        getCommitGraph(path, 100, graphOrderRef.current, graphLanesRef.current === "compact"),
         getRemotes(path).catch(() => []),
         getAheadBehind(path).catch(() => ({ ahead: 0, behind: 0 })),
         getStashes(path).catch(() => []),
@@ -894,7 +965,7 @@ function App() {
         const [repoSummary, repoBranches, repoCommits, repoRemotes, ab, repoStashes, repoTags] = await Promise.all([
           openRepository(targetPath),
           getBranches(targetPath),
-          getCommitGraph(targetPath, 100),
+          getCommitGraph(targetPath, 100, graphOrderRef.current, graphLanesRef.current === "compact"),
           getRemotes(targetPath).catch(() => []),
           getAheadBehind(targetPath).catch(() => ({ ahead: 0, behind: 0 })),
           getStashes(targetPath).catch(() => []),
@@ -2708,6 +2779,74 @@ function App() {
                 <strong>Error:</strong> {error}
               </div>
             )}
+
+            {/* HISTORY GRAPH TOOLBAR */}
+            <div className="px-3 py-1 bg-[#18181b] border-b border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400 shrink-0">
+              <span className="font-medium text-zinc-400">
+                History
+              </span>
+              <div className="flex items-center space-x-3">
+                <div className="flex items-center space-x-1.5">
+                  <span className="text-zinc-500">Order:</span>
+                  <div className="inline-flex rounded bg-zinc-900 border border-zinc-800 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => handleGraphOrderChange("date")}
+                      className={`px-2 py-0.5 rounded text-[11px] transition cursor-pointer ${
+                        graphOrder === "date"
+                          ? "bg-zinc-700/80 text-sky-300 font-medium"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
+                      title="Chronological order (--date-order), like SourceTree and OpenIDEA"
+                    >
+                      Date
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleGraphOrderChange("topo")}
+                      className={`px-2 py-0.5 rounded text-[11px] transition cursor-pointer ${
+                        graphOrder === "topo"
+                          ? "bg-zinc-700/80 text-sky-300 font-medium"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
+                      title="Topological order (--topo-order), grouping each branch together"
+                    >
+                      Topo
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex items-center space-x-1.5">
+                  <span className="text-zinc-500">Lanes:</span>
+                  <div className="inline-flex rounded bg-zinc-900 border border-zinc-800 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => handleGraphLanesChange("fixed")}
+                      className={`px-2 py-0.5 rounded text-[11px] transition cursor-pointer ${
+                        graphLanes === "fixed"
+                          ? "bg-zinc-700/80 text-sky-300 font-medium"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
+                      title="Fixed lanes: branches stay in their column with fewer diagonal crossings"
+                    >
+                      Fixed
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleGraphLanesChange("compact")}
+                      className={`px-2 py-0.5 rounded text-[11px] transition cursor-pointer ${
+                        graphLanes === "compact"
+                          ? "bg-zinc-700/80 text-sky-300 font-medium"
+                          : "text-zinc-400 hover:text-zinc-200"
+                      }`}
+                      title="Compact lanes: shift active branches left as intermediate branches close (SourceTree / OpenIDEA style)"
+                    >
+                      Compact
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
 
             {/* COMMIT GRAPH TABLE (Occupies remaining vertical space, 50% by default) */}
             <div className="flex-1 min-h-0 overflow-auto">

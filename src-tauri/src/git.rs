@@ -83,15 +83,23 @@ pub fn get_repo_summary(path: &str) -> Result<RepoSummary, String> {
     })
 }
 
-pub fn get_commits(path: &str, limit: Option<usize>) -> Result<Vec<Commit>, String> {
+pub fn get_commits(
+    path: &str,
+    limit: Option<usize>,
+    order: Option<&str>,
+) -> Result<Vec<Commit>, String> {
     if !is_git_repo(path) {
         return Err(format!("'{}' is not a Git repository", path));
     }
 
     let mut cmd = create_git_command(path);
     let format_str = "format:%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00%b%x00%D%x01";
+    let order_flag = match order {
+        Some("topo") => "--topo-order",
+        _ => "--date-order",
+    };
 
-    cmd.args(["log", "--all", "--topo-order", &format!("--format={}", format_str)]);
+    cmd.args(["log", "--all", order_flag, &format!("--format={}", format_str)]);
 
     if let Some(n) = limit {
         cmd.args(["-n", &n.to_string()]);
@@ -238,8 +246,13 @@ pub fn get_head_hash(path: &str) -> Result<String, String> {
     }
 }
 
-pub fn get_commits_with_graph(path: &str, limit: Option<usize>) -> Result<Vec<CommitWithGraph>, String> {
-    let mut commits = get_commits(path, limit)?;
+pub fn get_commits_with_graph(
+    path: &str,
+    limit: Option<usize>,
+    order: Option<&str>,
+    compact: Option<bool>,
+) -> Result<Vec<CommitWithGraph>, String> {
+    let mut commits = get_commits(path, limit, order)?;
 
     if !commits.is_empty()
         && let Ok(summary) = get_repo_summary(path)
@@ -260,7 +273,7 @@ pub fn get_commits_with_graph(path: &str, limit: Option<usize>) -> Result<Vec<Co
         commits.insert(0, uncommitted);
     }
 
-    Ok(crate::graph::compute_graph(commits))
+    Ok(crate::graph::compute_graph(commits, compact.unwrap_or(false)))
 }
 
 pub fn get_commit_files(
