@@ -1324,7 +1324,7 @@ function App() {
     };
   }, []);
 
-  // Re-validate tabs & recent repos when opening the New Tab modal or regaining focus
+  // Re-validate tabs & recent repos when opening the New Tab modal
   useEffect(() => {
     if (!isNewTabModalOpen) return;
     validateKnownRepos([
@@ -1333,16 +1333,7 @@ function App() {
     ]);
   }, [isNewTabModalOpen, openTabs, recentRepos, validateKnownRepos]);
 
-  useEffect(() => {
-    const onWindowFocus = () => {
-      validateKnownRepos([
-        ...openTabs.map((t) => t.path),
-        ...recentRepos.map((r) => r.path),
-      ]);
-    };
-    window.addEventListener("focus", onWindowFocus);
-    return () => window.removeEventListener("focus", onWindowFocus);
-  }, [openTabs, recentRepos, validateKnownRepos]);
+  const lastFocusRefreshRef = useRef<number>(0);
 
   const refreshAll = useCallback(async (force = false, bumpRefreshKey = true) => {
     const targetPath = repoPath;
@@ -1409,22 +1400,31 @@ function App() {
     return promise;
   }, [repoPath]);
 
-  // Auto-refresh & re-check Git availability when window regains focus or becomes visible
+  // Auto-refresh when window regains focus or becomes visible (with cooldown)
   useEffect(() => {
+    const FOCUS_REFRESH_COOLDOWN_MS = 5000;
+
     const handleCheckAndRefresh = async () => {
-      const available = await verifyGitAvailability();
+      const now = Date.now();
+      if (now - lastFocusRefreshRef.current < FOCUS_REFRESH_COOLDOWN_MS) {
+        return;
+      }
+      lastFocusRefreshRef.current = now;
+
+      const available =
+        gitAvailableRef.current === true ? true : await verifyGitAvailability();
       if (available && activeRepoPathRef.current) {
         refreshAll();
       }
     };
 
     const handleFocus = () => {
-      handleCheckAndRefresh();
+      void handleCheckAndRefresh();
     };
 
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
-        handleCheckAndRefresh();
+        void handleCheckAndRefresh();
       }
     };
 

@@ -7,376 +7,422 @@ use models::{
     RemoteInfo, RepoIdentity, RepoSummary, StashEntry, TagInfo, WorkflowConfig, WorkingTreeStatus,
 };
 
-#[tauri::command]
-fn is_git_repo(path: String) -> bool {
-    git::is_git_repo(&path)
+async fn run_blocking<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| format!("Background task failed: {}", e))?
+}
+
+async fn run_blocking_infallible<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> T + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|e| format!("Background task failed: {}", e))
 }
 
 #[tauri::command]
-fn open_repository(path: String) -> Result<RepoSummary, String> {
-    git::get_repo_summary(&path)
+async fn is_git_repo(path: String) -> Result<bool, String> {
+    run_blocking_infallible(move || git::is_git_repo(&path)).await
 }
 
 #[tauri::command]
-fn get_commits(
+async fn open_repository(path: String) -> Result<RepoSummary, String> {
+    run_blocking(move || git::get_repo_summary(&path)).await
+}
+
+#[tauri::command]
+async fn get_commits(
     path: String,
     limit: Option<usize>,
     order: Option<String>,
 ) -> Result<Vec<Commit>, String> {
-    git::get_commits(&path, limit, order.as_deref())
+    run_blocking(move || git::get_commits(&path, limit, order.as_deref())).await
 }
 
 #[tauri::command]
-fn get_commit_graph(
+async fn get_commit_graph(
     path: String,
     limit: Option<usize>,
     order: Option<String>,
     compact: Option<bool>,
 ) -> Result<Vec<CommitWithGraph>, String> {
-    git::get_commits_with_graph(&path, limit, order.as_deref(), compact)
+    run_blocking(move || git::get_commits_with_graph(&path, limit, order.as_deref(), compact)).await
 }
 
 #[tauri::command]
-fn find_commit_index(
+async fn find_commit_index(
     path: String,
     target_hash: String,
     order: Option<String>,
 ) -> Result<Option<usize>, String> {
-    git::find_commit_index(&path, &target_hash, order.as_deref())
+    run_blocking(move || git::find_commit_index(&path, &target_hash, order.as_deref())).await
 }
 
 #[tauri::command]
-fn get_branches(path: String) -> Result<Vec<Branch>, String> {
-    git::get_branches(&path)
+async fn get_branches(path: String) -> Result<Vec<Branch>, String> {
+    run_blocking(move || git::get_branches(&path)).await
 }
 
 #[tauri::command]
-fn get_commit_files(
+async fn get_commit_files(
     path: String,
     hash: String,
     parent_hash: Option<String>,
 ) -> Result<Vec<FileChange>, String> {
-    git::get_commit_files(&path, &hash, parent_hash.as_deref())
+    run_blocking(move || git::get_commit_files(&path, &hash, parent_hash.as_deref())).await
 }
 
 #[tauri::command]
-fn get_commit_file_diff(
+async fn get_commit_file_diff(
     path: String,
     hash: String,
     parent_hash: Option<String>,
     file_path: String,
 ) -> Result<String, String> {
-    git::get_commit_file_diff(&path, &hash, parent_hash.as_deref(), &file_path)
+    run_blocking(move || {
+        git::get_commit_file_diff(&path, &hash, parent_hash.as_deref(), &file_path)
+    })
+    .await
 }
 
 #[tauri::command]
-fn get_working_tree_status(path: String) -> Result<WorkingTreeStatus, String> {
-    git::get_working_tree_status(&path)
+async fn get_working_tree_status(path: String) -> Result<WorkingTreeStatus, String> {
+    run_blocking(move || git::get_working_tree_status(&path)).await
 }
 
 #[tauri::command]
-fn get_working_file_diff(
+async fn get_working_file_diff(
     path: String,
     file_path: String,
     is_staged: bool,
 ) -> Result<String, String> {
-    git::get_working_file_diff(&path, &file_path, is_staged)
+    run_blocking(move || git::get_working_file_diff(&path, &file_path, is_staged)).await
 }
 
 #[tauri::command]
-fn stage_file(path: String, file_path: String) -> Result<(), String> {
-    git::stage_file(&path, &file_path)
+async fn stage_file(path: String, file_path: String) -> Result<(), String> {
+    run_blocking(move || git::stage_file(&path, &file_path)).await
 }
 
 #[tauri::command]
-fn unstage_file(path: String, file_path: String) -> Result<(), String> {
-    git::unstage_file(&path, &file_path)
+async fn unstage_file(path: String, file_path: String) -> Result<(), String> {
+    run_blocking(move || git::unstage_file(&path, &file_path)).await
 }
 
 #[tauri::command]
-fn stage_all(path: String) -> Result<(), String> {
-    git::stage_all(&path)
+async fn stage_all(path: String) -> Result<(), String> {
+    run_blocking(move || git::stage_all(&path)).await
 }
 
 #[tauri::command]
-fn unstage_all(path: String) -> Result<(), String> {
-    git::unstage_all(&path)
+async fn unstage_all(path: String) -> Result<(), String> {
+    run_blocking(move || git::unstage_all(&path)).await
 }
 
 #[tauri::command]
-fn stage_files(path: String, file_paths: Vec<String>) -> Result<(), String> {
-    git::stage_files(&path, file_paths)
+async fn stage_files(path: String, file_paths: Vec<String>) -> Result<(), String> {
+    run_blocking(move || git::stage_files(&path, file_paths)).await
 }
 
 #[tauri::command]
-fn unstage_files(path: String, file_paths: Vec<String>) -> Result<(), String> {
-    git::unstage_files(&path, file_paths)
+async fn unstage_files(path: String, file_paths: Vec<String>) -> Result<(), String> {
+    run_blocking(move || git::unstage_files(&path, file_paths)).await
 }
 
 #[tauri::command]
-fn discard_file_changes(path: String, file_path: String) -> Result<(), String> {
-    git::discard_file_changes(&path, &file_path)
+async fn discard_file_changes(path: String, file_path: String) -> Result<(), String> {
+    run_blocking(move || git::discard_file_changes(&path, &file_path)).await
 }
 
 #[tauri::command]
-fn discard_files(path: String, file_paths: Vec<String>) -> Result<(), String> {
-    git::discard_files(&path, file_paths)
+async fn discard_files(path: String, file_paths: Vec<String>) -> Result<(), String> {
+    run_blocking(move || git::discard_files(&path, file_paths)).await
 }
 
 #[tauri::command]
-fn discard_all_changes(path: String) -> Result<(), String> {
-    git::discard_all_changes(&path)
+async fn discard_all_changes(path: String) -> Result<(), String> {
+    run_blocking(move || git::discard_all_changes(&path)).await
 }
 
 #[tauri::command]
-fn commit_changes(path: String, message: String, amend: bool) -> Result<String, String> {
-    git::commit_changes(&path, &message, amend)
+async fn commit_changes(path: String, message: String, amend: bool) -> Result<String, String> {
+    run_blocking(move || git::commit_changes(&path, &message, amend)).await
 }
 
 #[tauri::command]
-fn get_remotes(path: String) -> Result<Vec<RemoteInfo>, String> {
-    git::get_remotes(&path)
+async fn get_remotes(path: String) -> Result<Vec<RemoteInfo>, String> {
+    run_blocking(move || git::get_remotes(&path)).await
 }
 
 #[tauri::command]
-fn get_ahead_behind(path: String) -> Result<AheadBehind, String> {
-    git::get_ahead_behind(&path)
+async fn get_ahead_behind(path: String) -> Result<AheadBehind, String> {
+    run_blocking(move || git::get_ahead_behind(&path)).await
 }
 
 #[tauri::command]
-fn fetch_remote(path: String, remote: Option<String>, prune: bool) -> Result<String, String> {
-    git::fetch_remote(&path, remote.as_deref(), prune)
+async fn fetch_remote(
+    path: String,
+    remote: Option<String>,
+    prune: bool,
+) -> Result<String, String> {
+    run_blocking(move || git::fetch_remote(&path, remote.as_deref(), prune)).await
 }
 
 #[tauri::command]
-fn pull_changes(
+async fn pull_changes(
     path: String,
     remote: String,
     branch: String,
     rebase: bool,
 ) -> Result<String, String> {
-    git::pull_changes(&path, &remote, &branch, rebase)
+    run_blocking(move || git::pull_changes(&path, &remote, &branch, rebase)).await
 }
 
 #[tauri::command]
-fn push_changes(
+async fn push_changes(
     path: String,
     remote: String,
     branch: String,
     force_with_lease: bool,
     set_upstream: bool,
 ) -> Result<String, String> {
-    git::push_changes(&path, &remote, &branch, force_with_lease, set_upstream)
+    run_blocking(move || {
+        git::push_changes(&path, &remote, &branch, force_with_lease, set_upstream)
+    })
+    .await
 }
 
 #[tauri::command]
-fn add_remote(path: String, name: String, url: String) -> Result<(), String> {
-    git::add_remote(&path, &name, &url)
+async fn add_remote(path: String, name: String, url: String) -> Result<(), String> {
+    run_blocking(move || git::add_remote(&path, &name, &url)).await
 }
 
 #[tauri::command]
-fn remove_remote(path: String, name: String) -> Result<(), String> {
-    git::remove_remote(&path, &name)
+async fn remove_remote(path: String, name: String) -> Result<(), String> {
+    run_blocking(move || git::remove_remote(&path, &name)).await
 }
 
 #[tauri::command]
-fn update_remote_url(path: String, name: String, new_url: String) -> Result<(), String> {
-    git::update_remote_url(&path, &name, &new_url)
+async fn update_remote_url(path: String, name: String, new_url: String) -> Result<(), String> {
+    run_blocking(move || git::update_remote_url(&path, &name, &new_url)).await
 }
 
 #[tauri::command]
-fn checkout_branch(path: String, branch: String) -> Result<String, String> {
-    git::checkout_branch(&path, &branch)
+async fn checkout_branch(path: String, branch: String) -> Result<String, String> {
+    run_blocking(move || git::checkout_branch(&path, &branch)).await
 }
 
 #[tauri::command]
-fn checkout_remote_branch(
+async fn checkout_remote_branch(
     path: String,
     local_branch: String,
     remote_branch: String,
     track: bool,
 ) -> Result<String, String> {
-    git::checkout_remote_branch(&path, &local_branch, &remote_branch, track)
+    run_blocking(move || {
+        git::checkout_remote_branch(&path, &local_branch, &remote_branch, track)
+    })
+    .await
 }
 
 #[tauri::command]
-fn create_branch(
+async fn create_branch(
     path: String,
     name: String,
     target_hash: Option<String>,
     checkout: bool,
 ) -> Result<String, String> {
-    git::create_branch(&path, &name, target_hash.as_deref(), checkout)
+    run_blocking(move || git::create_branch(&path, &name, target_hash.as_deref(), checkout)).await
 }
 
 #[tauri::command]
-fn delete_branch(path: String, name: String, force: bool) -> Result<String, String> {
-    git::delete_branch(&path, &name, force)
+async fn delete_branch(path: String, name: String, force: bool) -> Result<String, String> {
+    run_blocking(move || git::delete_branch(&path, &name, force)).await
 }
 
 #[tauri::command]
-fn delete_remote_branch(path: String, remote: String, branch: String) -> Result<String, String> {
-    git::delete_remote_branch(&path, &remote, &branch)
+async fn delete_remote_branch(
+    path: String,
+    remote: String,
+    branch: String,
+) -> Result<String, String> {
+    run_blocking(move || git::delete_remote_branch(&path, &remote, &branch)).await
 }
 
 #[tauri::command]
-fn merge_branch(
+async fn merge_branch(
     path: String,
     branch: String,
     no_ff: bool,
     squash: bool,
     message: Option<String>,
 ) -> Result<models::MergeResult, String> {
-    git::merge_branch(&path, &branch, no_ff, squash, message.as_deref())
+    run_blocking(move || git::merge_branch(&path, &branch, no_ff, squash, message.as_deref()))
+        .await
 }
 
 #[tauri::command]
-fn abort_merge(path: String) -> Result<String, String> {
-    git::abort_merge(&path)
+async fn abort_merge(path: String) -> Result<String, String> {
+    run_blocking(move || git::abort_merge(&path)).await
 }
 
 #[tauri::command]
-fn is_merging(path: String) -> Result<bool, String> {
-    Ok(git::is_repo_merging(&path))
+async fn is_merging(path: String) -> Result<bool, String> {
+    run_blocking_infallible(move || git::is_repo_merging(&path)).await
 }
 
 #[tauri::command]
-fn get_merge_message(path: String) -> Result<Option<String>, String> {
-    Ok(git::get_merge_message(&path))
+async fn get_merge_message(path: String) -> Result<Option<String>, String> {
+    run_blocking_infallible(move || git::get_merge_message(&path)).await
 }
 
 #[tauri::command]
-fn get_stashes(path: String) -> Result<Vec<StashEntry>, String> {
-    git::get_stashes(&path)
+async fn get_stashes(path: String) -> Result<Vec<StashEntry>, String> {
+    run_blocking(move || git::get_stashes(&path)).await
 }
 
 #[tauri::command]
-fn stash_save(
+async fn stash_save(
     path: String,
     message: Option<String>,
     include_untracked: bool,
     keep_index: bool,
 ) -> Result<String, String> {
-    git::stash_save(&path, message.as_deref(), include_untracked, keep_index)
+    run_blocking(move || {
+        git::stash_save(&path, message.as_deref(), include_untracked, keep_index)
+    })
+    .await
 }
 
 #[tauri::command]
-fn stash_apply(path: String, reference: String) -> Result<String, String> {
-    git::stash_apply(&path, &reference)
+async fn stash_apply(path: String, reference: String) -> Result<String, String> {
+    run_blocking(move || git::stash_apply(&path, &reference)).await
 }
 
 #[tauri::command]
-fn stash_pop(path: String, reference: String) -> Result<String, String> {
-    git::stash_pop(&path, &reference)
+async fn stash_pop(path: String, reference: String) -> Result<String, String> {
+    run_blocking(move || git::stash_pop(&path, &reference)).await
 }
 
 #[tauri::command]
-fn stash_drop(path: String, reference: String) -> Result<String, String> {
-    git::stash_drop(&path, &reference)
+async fn stash_drop(path: String, reference: String) -> Result<String, String> {
+    run_blocking(move || git::stash_drop(&path, &reference)).await
 }
 
 #[tauri::command]
-fn get_stash_files(path: String, reference: String) -> Result<Vec<FileChange>, String> {
-    git::get_stash_files(&path, &reference)
+async fn get_stash_files(path: String, reference: String) -> Result<Vec<FileChange>, String> {
+    run_blocking(move || git::get_stash_files(&path, &reference)).await
 }
 
 #[tauri::command]
-fn get_stash_file_diff(
+async fn get_stash_file_diff(
     path: String,
     reference: String,
     file_path: String,
 ) -> Result<String, String> {
-    git::get_stash_file_diff(&path, &reference, &file_path)
+    run_blocking(move || git::get_stash_file_diff(&path, &reference, &file_path)).await
 }
 
 #[tauri::command]
-fn get_tags(path: String) -> Result<Vec<TagInfo>, String> {
-    git::get_tags(&path)
+async fn get_tags(path: String) -> Result<Vec<TagInfo>, String> {
+    run_blocking(move || git::get_tags(&path)).await
 }
 
 #[tauri::command]
-fn create_tag(
+async fn create_tag(
     path: String,
     name: String,
     target: Option<String>,
     message: Option<String>,
 ) -> Result<String, String> {
-    git::create_tag(&path, &name, target.as_deref(), message.as_deref())
+    run_blocking(move || git::create_tag(&path, &name, target.as_deref(), message.as_deref()))
+        .await
 }
 
 #[tauri::command]
-fn delete_tag(path: String, name: String) -> Result<String, String> {
-    git::delete_tag(&path, &name)
+async fn delete_tag(path: String, name: String) -> Result<String, String> {
+    run_blocking(move || git::delete_tag(&path, &name)).await
 }
 
 #[tauri::command]
-fn delete_remote_tag(path: String, remote: String, name: String) -> Result<String, String> {
-    git::delete_remote_tag(&path, &remote, &name)
+async fn delete_remote_tag(path: String, remote: String, name: String) -> Result<String, String> {
+    run_blocking(move || git::delete_remote_tag(&path, &remote, &name)).await
 }
 
 #[tauri::command]
-fn push_tag(path: String, remote: String, name: Option<String>) -> Result<String, String> {
-    git::push_tag(&path, &remote, name.as_deref())
+async fn push_tag(path: String, remote: String, name: Option<String>) -> Result<String, String> {
+    run_blocking(move || git::push_tag(&path, &remote, name.as_deref())).await
 }
 
 #[tauri::command]
-fn check_remote_tag(path: String, remote: String, name: String) -> Result<bool, String> {
-    git::check_remote_tag(&path, &remote, &name)
+async fn check_remote_tag(path: String, remote: String, name: String) -> Result<bool, String> {
+    run_blocking(move || git::check_remote_tag(&path, &remote, &name)).await
 }
 
 #[tauri::command]
-fn checkout_commit(path: String, hash: String) -> Result<String, String> {
-    git::checkout_commit(&path, &hash)
+async fn checkout_commit(path: String, hash: String) -> Result<String, String> {
+    run_blocking(move || git::checkout_commit(&path, &hash)).await
 }
 
 #[tauri::command]
-fn cherry_pick_commit(path: String, hash: String) -> Result<MergeResult, String> {
-    git::cherry_pick_commit(&path, &hash)
+async fn cherry_pick_commit(path: String, hash: String) -> Result<MergeResult, String> {
+    run_blocking(move || git::cherry_pick_commit(&path, &hash)).await
 }
 
 #[tauri::command]
-fn revert_commit(path: String, hash: String) -> Result<MergeResult, String> {
-    git::revert_commit(&path, &hash)
+async fn revert_commit(path: String, hash: String) -> Result<MergeResult, String> {
+    run_blocking(move || git::revert_commit(&path, &hash)).await
 }
 
 #[tauri::command]
-fn reset_to_commit(path: String, hash: String, mode: String) -> Result<String, String> {
-    git::reset_to_commit(&path, &hash, &mode)
+async fn reset_to_commit(path: String, hash: String, mode: String) -> Result<String, String> {
+    run_blocking(move || git::reset_to_commit(&path, &hash, &mode)).await
 }
 
 #[tauri::command]
-fn apply_hunk_patch(
+async fn apply_hunk_patch(
     path: String,
     patch: String,
     cached: bool,
     reverse: bool,
 ) -> Result<(), String> {
-    git::apply_hunk_patch(&path, &patch, cached, reverse)
+    run_blocking(move || git::apply_hunk_patch(&path, &patch, cached, reverse)).await
 }
 
 #[tauri::command]
-fn resolve_conflict(path: String, file_path: String, strategy: String) -> Result<String, String> {
-    git::resolve_conflict(&path, &file_path, &strategy)
+async fn resolve_conflict(
+    path: String,
+    file_path: String,
+    strategy: String,
+) -> Result<String, String> {
+    run_blocking(move || git::resolve_conflict(&path, &file_path, &strategy)).await
 }
 
 #[tauri::command]
-fn get_workflow_config(path: String) -> Result<WorkflowConfig, String> {
-    git::get_workflow_config(&path)
+async fn get_workflow_config(path: String) -> Result<WorkflowConfig, String> {
+    run_blocking(move || git::get_workflow_config(&path)).await
 }
 
 #[tauri::command]
-fn init_workflow(path: String, config: WorkflowConfig) -> Result<WorkflowConfig, String> {
-    git::init_workflow(&path, config)
+async fn init_workflow(path: String, config: WorkflowConfig) -> Result<WorkflowConfig, String> {
+    run_blocking(move || git::init_workflow(&path, config)).await
 }
 
 #[tauri::command]
-fn workflow_start(path: String, kind: String, name: String) -> Result<String, String> {
-    git::workflow_start(&path, &kind, &name)
+async fn workflow_start(path: String, kind: String, name: String) -> Result<String, String> {
+    run_blocking(move || git::workflow_start(&path, &kind, &name)).await
 }
 
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-fn workflow_finish(
+async fn workflow_finish(
     path: String,
     kind: String,
     branch_name: String,
@@ -386,93 +432,104 @@ fn workflow_finish(
     tag_name: Option<String>,
     tag_message: Option<String>,
 ) -> Result<MergeResult, String> {
-    git::workflow_finish(
-        &path,
-        &kind,
-        &branch_name,
-        delete_branch,
-        squash,
-        create_tag,
-        tag_name.as_deref(),
-        tag_message.as_deref(),
-    )
+    run_blocking(move || {
+        git::workflow_finish(
+            &path,
+            &kind,
+            &branch_name,
+            delete_branch,
+            squash,
+            create_tag,
+            tag_name.as_deref(),
+            tag_message.as_deref(),
+        )
+    })
+    .await
 }
 
 #[tauri::command]
-fn get_prepare_commit_msg_hook(path: String) -> Result<CommitHookStatus, String> {
-    git::get_prepare_commit_msg_hook(&path)
+async fn get_prepare_commit_msg_hook(path: String) -> Result<CommitHookStatus, String> {
+    run_blocking(move || git::get_prepare_commit_msg_hook(&path)).await
 }
 
 #[tauri::command]
-fn install_prepare_commit_msg_hook(
+async fn install_prepare_commit_msg_hook(
     path: String,
     content: String,
 ) -> Result<CommitHookStatus, String> {
-    git::install_prepare_commit_msg_hook(&path, &content)
+    run_blocking(move || git::install_prepare_commit_msg_hook(&path, &content)).await
 }
 
 #[tauri::command]
-fn remove_prepare_commit_msg_hook(path: String) -> Result<(), String> {
-    git::remove_prepare_commit_msg_hook(&path)
+async fn remove_prepare_commit_msg_hook(path: String) -> Result<(), String> {
+    run_blocking(move || git::remove_prepare_commit_msg_hook(&path)).await
 }
 
 #[tauri::command]
-fn test_prepare_commit_msg_hook(
+async fn test_prepare_commit_msg_hook(
     path: String,
     content: String,
     sample_message: String,
     sample_branch: Option<String>,
 ) -> Result<String, String> {
-    git::test_prepare_commit_msg_hook(&path, &content, &sample_message, sample_branch.as_deref())
+    run_blocking(move || {
+        git::test_prepare_commit_msg_hook(
+            &path,
+            &content,
+            &sample_message,
+            sample_branch.as_deref(),
+        )
+    })
+    .await
 }
 
 #[tauri::command]
-fn init_repository(path: String, initial_branch: Option<String>) -> Result<String, String> {
-    git::init_repository(&path, initial_branch.as_deref())
+async fn init_repository(path: String, initial_branch: Option<String>) -> Result<String, String> {
+    run_blocking(move || git::init_repository(&path, initial_branch.as_deref())).await
 }
 
 #[tauri::command]
-fn clone_repository(url: String, dest_path: String) -> Result<String, String> {
-    git::clone_repository(&url, &dest_path)
+async fn clone_repository(url: String, dest_path: String) -> Result<String, String> {
+    run_blocking(move || git::clone_repository(&url, &dest_path)).await
 }
 
 #[tauri::command]
-fn check_remote_repo_url(url: String) -> Result<bool, String> {
-    git::check_remote_repo_url(&url)
+async fn check_remote_repo_url(url: String) -> Result<bool, String> {
+    run_blocking(move || git::check_remote_repo_url(&url)).await
 }
 
 #[tauri::command]
-fn check_git_installed() -> Option<String> {
-    git::check_git_installed()
+async fn check_git_installed() -> Result<Option<String>, String> {
+    run_blocking_infallible(git::check_git_installed).await
 }
 
 #[tauri::command]
-fn open_in_file_explorer(path: String) -> Result<(), String> {
-    git::open_in_file_explorer(&path)
+async fn open_in_file_explorer(path: String) -> Result<(), String> {
+    run_blocking(move || git::open_in_file_explorer(&path)).await
 }
 
 #[tauri::command]
-fn open_remote_url(url: String) -> Result<(), String> {
-    git::open_remote_url(&url)
+async fn open_remote_url(url: String) -> Result<(), String> {
+    run_blocking(move || git::open_remote_url(&url)).await
 }
 
 #[tauri::command]
-fn open_in_terminal(path: String) -> Result<(), String> {
-    git::open_in_terminal(&path)
+async fn open_in_terminal(path: String) -> Result<(), String> {
+    run_blocking(move || git::open_in_terminal(&path)).await
 }
 
 #[tauri::command]
-fn get_repo_identity(path: String) -> Result<RepoIdentity, String> {
-    git::get_repo_identity(&path)
+async fn get_repo_identity(path: String) -> Result<RepoIdentity, String> {
+    run_blocking(move || git::get_repo_identity(&path)).await
 }
 
 #[tauri::command]
-fn set_repo_identity(
+async fn set_repo_identity(
     path: String,
     name: Option<String>,
     email: Option<String>,
 ) -> Result<RepoIdentity, String> {
-    git::set_repo_identity(&path, name.as_deref(), email.as_deref())
+    run_blocking(move || git::set_repo_identity(&path, name.as_deref(), email.as_deref())).await
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
