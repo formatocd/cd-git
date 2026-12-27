@@ -478,25 +478,48 @@ function App() {
   ) => {
     e.preventDefault();
     e.stopPropagation();
+
+    const colIdx = historyColumns.indexOf(colId);
+    const nextColId = colIdx >= 0 ? historyColumns[colIdx + 1] : undefined;
+    if (!nextColId) return;
+
     const startX = e.clientX;
-    const headerEl = historyColHeaderRefs.current.get(colId);
-    const startWidth = headerEl
-      ? headerEl.getBoundingClientRect().width
-      : historyColumnWidthsRef.current[colId];
-    const minWidth = MIN_HISTORY_COLUMN_WIDTHS[colId];
+    // Snapshot every column's current rendered pixel width so non-adjacent columns stay locked
+    const snapshotWidths = { ...historyColumnWidthsRef.current };
+    for (const id of historyColumns) {
+      const el = historyColHeaderRefs.current.get(id);
+      if (el) {
+        snapshotWidths[id] = Math.round(el.getBoundingClientRect().width);
+      }
+    }
+
+    const startLeft = snapshotWidths[colId];
+    const startRight = snapshotWidths[nextColId];
+    const minLeft = MIN_HISTORY_COLUMN_WIDTHS[colId];
+    const minRight = MIN_HISTORY_COLUMN_WIDTHS[nextColId];
+
     const prevCursor = document.body.style.cursor;
     const prevUserSelect = document.body.style.userSelect;
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
 
-    let latestWidth = Math.max(minWidth, Math.round(startWidth));
+    let latestWidths = { ...snapshotWidths };
 
     const onMouseMove = (ev: MouseEvent) => {
-      latestWidth = Math.max(minWidth, Math.round(startWidth + (ev.clientX - startX)));
-      setHistoryColumnWidths((prev) => {
-        if (prev[colId] === latestWidth) return prev;
-        return { ...prev, [colId]: latestWidth };
-      });
+      const rawDx = ev.clientX - startX;
+      const clampedDx = Math.max(
+        -(startLeft - minLeft),
+        Math.min(startRight - minRight, rawDx),
+      );
+      const nextLeft = Math.round(startLeft + clampedDx);
+      const nextRight = Math.round(startRight - clampedDx);
+
+      latestWidths = {
+        ...snapshotWidths,
+        [colId]: nextLeft,
+        [nextColId]: nextRight,
+      };
+      setHistoryColumnWidths(latestWidths);
     };
 
     const onMouseUp = () => {
@@ -505,8 +528,7 @@ function App() {
       document.body.style.cursor = prevCursor;
       document.body.style.userSelect = prevUserSelect;
       try {
-        const finalWidths = { ...historyColumnWidthsRef.current, [colId]: latestWidth };
-        localStorage.setItem(STORAGE_HISTORY_COL_WIDTHS_KEY, JSON.stringify(finalWidths));
+        localStorage.setItem(STORAGE_HISTORY_COL_WIDTHS_KEY, JSON.stringify(latestWidths));
       } catch {
         // ignore storage errors
       }
@@ -3521,17 +3543,12 @@ function App() {
               onScroll={handleHistoryScroll}
               className="flex-1 min-h-0 overflow-auto"
             >
-              <table
-                className="border-collapse text-left text-xs table-fixed"
-                style={{
-                  width: `${historyColumns.reduce((sum, id) => sum + historyColumnWidths[id], 0)}px`,
-                  minWidth: "100%",
-                }}
-              >
+              <table className="w-full border-collapse text-left text-xs table-fixed">
                 <thead className="sticky top-0 bg-[#1e1e22] text-zinc-400 border-b border-zinc-800 z-10 text-[11px] select-none">
                   <tr>
-                    {historyColumns.map((colId) => {
+                    {historyColumns.map((colId, colIdx) => {
                       const isDragging = draggingHistoryCol === colId;
+                      const isLastCol = colIdx === historyColumns.length - 1;
                       const showLeftDrop =
                         historyColDropIndicator?.colId === colId &&
                         historyColDropIndicator.side === "left";
@@ -3553,7 +3570,11 @@ function App() {
                           className={`relative py-1 px-2.5 font-semibold border-r border-zinc-800/70 last:border-r-0 cursor-grab active:cursor-grabbing transition-colors hover:bg-zinc-800/50 ${
                             isDragging ? "opacity-50 bg-zinc-800/60" : ""
                           }`}
-                          title="Drag to reorder column; drag right border to resize"
+                          title={
+                            isLastCol
+                              ? "Drag to reorder column"
+                              : "Drag to reorder column; drag right border to resize"
+                          }
                         >
                           {showLeftDrop && (
                             <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-0.5 bg-sky-400 z-30" />
@@ -3564,11 +3585,13 @@ function App() {
                           <span className="truncate block pr-1.5">
                             {HISTORY_COLUMN_LABELS[colId]}
                           </span>
-                          <div
-                            onMouseDown={(e) => handleHistoryColumnResizeStart(e, colId)}
-                            className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-sky-500/70 active:bg-sky-400 transition-colors z-20"
-                            title={`Drag to resize ${HISTORY_COLUMN_LABELS[colId]}`}
-                          />
+                          {!isLastCol && (
+                            <div
+                              onMouseDown={(e) => handleHistoryColumnResizeStart(e, colId)}
+                              className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-sky-500/70 active:bg-sky-400 transition-colors z-20"
+                              title={`Drag to resize ${HISTORY_COLUMN_LABELS[colId]} / ${HISTORY_COLUMN_LABELS[historyColumns[colIdx + 1]]}`}
+                            />
+                          )}
                         </th>
                       );
                     })}
