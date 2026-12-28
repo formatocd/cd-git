@@ -826,6 +826,27 @@ pub fn commit_changes(repo_path: &str, message: &str, amend: bool) -> Result<Str
     Ok(String::from_utf8_lossy(&output.stdout).to_string())
 }
 
+pub fn get_last_commit_message(repo_path: &str) -> Result<Option<String>, String> {
+    let output = create_git_command(repo_path)
+        .args(["log", "-1", "HEAD", "--format=%B"])
+        .output()
+        .map_err(|e| format!("Failed to read last commit message: {}", e))?;
+
+    if !output.status.success() {
+        return Ok(None);
+    }
+
+    let msg = String::from_utf8_lossy(&output.stdout)
+        .trim_end_matches(&['\r', '\n'][..])
+        .to_string();
+
+    if msg.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(msg))
+    }
+}
+
 // ---------------------------------------------------------
 // Remote Operations
 // ---------------------------------------------------------
@@ -922,8 +943,9 @@ pub fn fetch_remote(repo_path: &str, remote: Option<&str>, prune: bool) -> Resul
     }
 
     match remote {
-        Some(r) if !r.is_empty() && r != "all" => {
-            cmd.arg(r);
+        Some(r) if !r.trim().is_empty() && r.trim() != "all" => {
+            let remote_name = validate_git_arg(r, "Remote name")?;
+            cmd.arg(remote_name);
         }
         _ => {
             cmd.arg("--all");
@@ -964,11 +986,11 @@ pub fn pull_changes(
     }
 
     if !remote.trim().is_empty() {
-        cmd.arg(remote.trim());
+        cmd.arg(validate_git_arg(remote, "Remote name")?);
     }
 
     if !branch.trim().is_empty() {
-        cmd.arg(branch.trim());
+        cmd.arg(validate_git_arg(branch, "Branch name")?);
     }
 
     let output = cmd.output().map_err(|e| format!("Failed to execute pull: {}", e))?;
@@ -1008,11 +1030,11 @@ pub fn push_changes(
     }
 
     if !remote.trim().is_empty() {
-        cmd.arg(remote.trim());
+        cmd.arg(validate_git_arg(remote, "Remote name")?);
     }
 
     if !branch.trim().is_empty() {
-        cmd.arg(branch.trim());
+        cmd.arg(validate_git_arg(branch, "Branch name")?);
     }
 
     let output = cmd.output().map_err(|e| format!("Failed to execute push: {}", e))?;
@@ -1034,18 +1056,11 @@ pub fn add_remote(repo_path: &str, name: &str, url: &str) -> Result<(), String> 
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
-    let name = name.trim();
-    let url = url.trim();
-
-    if name.is_empty() {
-        return Err("Remote name cannot be empty.".to_string());
-    }
-    if url.is_empty() {
-        return Err("Remote URL cannot be empty.".to_string());
-    }
+    let name = validate_git_arg(name, "Remote name")?;
+    let url = validate_git_arg(url, "Remote URL")?;
 
     let mut cmd = create_git_command(repo_path);
-    cmd.args(["remote", "add", name, url]);
+    cmd.args(["remote", "add", "--", name, url]);
 
     let output = cmd.output().map_err(|e| format!("Failed to add remote: {}", e))?;
     if !output.status.success() {
@@ -1065,8 +1080,9 @@ pub fn remove_remote(repo_path: &str, name: &str) -> Result<(), String> {
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
+    let name = validate_git_arg(name, "Remote name")?;
     let mut cmd = create_git_command(repo_path);
-    cmd.args(["remote", "remove", name.trim()]);
+    cmd.args(["remote", "remove", name]);
 
     let output = cmd.output().map_err(|e| format!("Failed to remove remote: {}", e))?;
     if !output.status.success() {
@@ -1086,8 +1102,10 @@ pub fn update_remote_url(repo_path: &str, name: &str, new_url: &str) -> Result<(
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
+    let name = validate_git_arg(name, "Remote name")?;
+    let new_url = validate_git_arg(new_url, "Remote URL")?;
     let mut cmd = create_git_command(repo_path);
-    cmd.args(["remote", "set-url", name.trim(), new_url.trim()]);
+    cmd.args(["remote", "set-url", name, new_url]);
 
     let output = cmd.output().map_err(|e| format!("Failed to update remote URL: {}", e))?;
     if !output.status.success() {
@@ -1111,8 +1129,9 @@ pub fn checkout_branch(repo_path: &str, branch: &str) -> Result<String, String> 
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
+    let branch = validate_git_arg(branch, "Branch name")?;
     let mut cmd = create_git_command(repo_path);
-    cmd.args(["checkout", branch.trim()]);
+    cmd.args(["checkout", branch]);
 
     let output = cmd.output().map_err(|e| format!("Failed to checkout branch: {}", e))?;
     if !output.status.success() {
@@ -1138,8 +1157,8 @@ pub fn checkout_remote_branch(
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
-    let local_name = local_branch.trim();
-    let remote_name = remote_branch.trim();
+    let local_name = validate_git_arg(local_branch, "Local branch name")?;
+    let remote_name = validate_git_arg(remote_branch, "Remote branch name")?;
 
     // Check if local branch already exists
     let check_cmd = create_git_command(repo_path)
@@ -1186,10 +1205,7 @@ pub fn create_branch(
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
-    let name = name.trim();
-    if name.is_empty() {
-        return Err("Branch name cannot be empty.".to_string());
-    }
+    let name = validate_git_arg(name, "Branch name")?;
 
     let mut cmd = create_git_command(repo_path);
     if checkout {
@@ -1198,7 +1214,7 @@ pub fn create_branch(
             && !hash.trim().is_empty()
             && hash != "uncommitted"
         {
-            cmd.arg(hash.trim());
+            cmd.arg(validate_git_arg(hash, "Target commit")?);
         }
     } else {
         cmd.args(["branch", name]);
@@ -1206,7 +1222,7 @@ pub fn create_branch(
             && !hash.trim().is_empty()
             && hash != "uncommitted"
         {
-            cmd.arg(hash.trim());
+            cmd.arg(validate_git_arg(hash, "Target commit")?);
         }
     }
 
@@ -1229,6 +1245,7 @@ pub fn delete_branch(repo_path: &str, name: &str, force: bool) -> Result<String,
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
+    let name = validate_git_arg(name, "Branch name")?;
     let mut cmd = create_git_command(repo_path);
     cmd.arg("branch");
     if force {
@@ -1236,7 +1253,7 @@ pub fn delete_branch(repo_path: &str, name: &str, force: bool) -> Result<String,
     } else {
         cmd.arg("-d");
     }
-    cmd.arg(name.trim());
+    cmd.arg(name);
 
     let output = cmd.output().map_err(|e| format!("Failed to delete branch: {}", e))?;
     if !output.status.success() {
@@ -1261,8 +1278,10 @@ pub fn delete_remote_branch(
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
+    let remote = validate_git_arg(remote, "Remote name")?;
+    let branch = validate_git_arg(branch, "Branch name")?;
     let mut cmd = create_git_command(repo_path);
-    cmd.args(["push", remote.trim(), "--delete", branch.trim()]);
+    cmd.args(["push", remote, "--delete", branch]);
 
     let output = cmd.output().map_err(|e| format!("Failed to delete remote branch: {}", e))?;
     if !output.status.success() {
@@ -1360,7 +1379,8 @@ pub fn merge_branch(
         cmd.args(["-m", msg.trim()]);
     }
 
-    cmd.arg(branch.trim());
+    let branch = validate_git_arg(branch, "Branch name")?;
+    cmd.arg(branch);
 
     let output = cmd.output().map_err(|e| format!("Failed to execute git merge: {}", e))?;
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
@@ -1862,11 +1882,13 @@ pub fn push_tag(repo_path: &str, remote: &str, name: Option<&str>) -> Result<Str
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
-    let mut args = vec!["push".to_string(), remote.trim().to_string()];
+    let remote_name = validate_git_arg(remote, "Remote name")?;
+    let mut args = vec!["push".to_string(), remote_name.to_string()];
     if let Some(tag_name) = name {
         let trimmed = tag_name.trim();
         if !trimmed.is_empty() {
-            args.push(format!("refs/tags/{}", trimmed));
+            let valid_tag = validate_git_arg(trimmed, "Tag name")?;
+            args.push(format!("refs/tags/{}", valid_tag));
         } else {
             args.push("--tags".to_string());
         }
@@ -1903,9 +1925,11 @@ pub fn check_remote_tag(repo_path: &str, remote: &str, name: &str) -> Result<boo
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
 
-    let ref_spec = format!("refs/tags/{}", name.trim());
+    let remote_name = validate_git_arg(remote, "Remote name")?;
+    let tag_name = validate_git_arg(name, "Tag name")?;
+    let ref_spec = format!("refs/tags/{}", tag_name);
     let output = create_git_command(repo_path)
-        .args(["ls-remote", "--tags", remote.trim(), &ref_spec])
+        .args(["ls-remote", "--tags", remote_name, &ref_spec])
         .output()
         .map_err(|e| format!("Failed to check remote tag: {}", e))?;
 

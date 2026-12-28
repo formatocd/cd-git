@@ -68,6 +68,7 @@ import { StashList } from "./components/StashList";
 import { CreateTagModal } from "./components/CreateTagModal";
 import { TagList } from "./components/TagList";
 import { DeleteTagModal } from "./components/DeleteTagModal";
+import { DeleteBranchModal } from "./components/DeleteBranchModal";
 import { OperationModal, OperationModalState } from "./components/OperationModal";
 import { ResetCommitModal } from "./components/ResetCommitModal";
 import { WorkflowModal } from "./components/WorkflowModal";
@@ -692,6 +693,7 @@ function App() {
   const [tagTargetHash, setTagTargetHash] = useState<string | null>(null);
   const [selectedTagName, setSelectedTagName] = useState<string | null>(null);
   const [deleteTagTarget, setDeleteTagTarget] = useState<TagInfo | null>(null);
+  const [deleteBranchTarget, setDeleteBranchTarget] = useState<Branch | null>(null);
   const [branchBaseCommit, setBranchBaseCommit] = useState<CommitWithGraph | null>(null);
   const [branchBaseOption, setBranchBaseOption] = useState<"head" | "commit">("head");
   const [resetTargetCommit, setResetTargetCommit] = useState<CommitWithGraph | null>(null);
@@ -2077,53 +2079,54 @@ function App() {
     setCheckoutRemoteTarget(branch);
   };
 
-  const handleDeleteLocalBranch = async (branch: Branch) => {
+  const handleDeleteLocalBranch = (branch: Branch) => {
+    if (branch.is_current || !repoPath) return;
+    setDeleteBranchTarget(branch);
+  };
+
+  const handleConfirmDeleteBranch = async (branch: Branch, force: boolean) => {
+    setDeleteBranchTarget(null);
     if (branch.is_current || !repoPath) return;
     try {
-      const confirmed = await ask(
-        `Are you sure you want to delete local branch '${branch.name}'?`,
-        {
-          title: "Delete Local Branch",
-          kind: "warning",
-          okLabel: "Delete Branch",
-          cancelLabel: "Cancel",
-        }
-      );
-      if (!confirmed) return;
-
       setOperationModal({
         status: "running",
-        title: "Delete Branch",
-        message: `Deleting local branch '${branch.name}'...`,
+        title: force ? "Force Delete Branch" : "Delete Branch",
+        message: force
+          ? `Force deleting local branch '${branch.name}'...`
+          : `Deleting local branch '${branch.name}'...`,
       });
 
-      try {
-        await deleteBranch(repoPath, branch.name, false);
-      } catch (err: unknown) {
-        const errMsg = typeof err === "string" ? err : String(err);
-        if (errMsg.toLowerCase().includes("not fully merged") || errMsg.toLowerCase().includes("-d")) {
-          setOperationModal(null);
-          const forceConfirmed = await ask(
-            `Branch '${branch.name}' is not fully merged.\n\nDo you want to force delete it (git branch -D)?`,
-            {
-              title: "Force Delete Branch",
-              kind: "warning",
-              okLabel: "Force Delete",
-              cancelLabel: "Cancel",
+      if (force) {
+        await deleteBranch(repoPath, branch.name, true);
+      } else {
+        try {
+          await deleteBranch(repoPath, branch.name, false);
+        } catch (err: unknown) {
+          const errMsg = typeof err === "string" ? err : String(err);
+          if (errMsg.toLowerCase().includes("not fully merged") || errMsg.toLowerCase().includes("-d")) {
+            setOperationModal(null);
+            const forceConfirmed = await ask(
+              `Branch '${branch.name}' is not fully merged.\n\nDo you want to force delete it (git branch -D)?`,
+              {
+                title: "Force Delete Branch",
+                kind: "warning",
+                okLabel: "Force Delete",
+                cancelLabel: "Cancel",
+              }
+            );
+            if (forceConfirmed) {
+              setOperationModal({
+                status: "running",
+                title: "Force Delete Branch",
+                message: `Force deleting local branch '${branch.name}'...`,
+              });
+              await deleteBranch(repoPath, branch.name, true);
+            } else {
+              return;
             }
-          );
-          if (forceConfirmed) {
-            setOperationModal({
-              status: "running",
-              title: "Force Delete Branch",
-              message: `Force deleting local branch '${branch.name}'...`,
-            });
-            await deleteBranch(repoPath, branch.name, true);
           } else {
-            return;
+            throw err;
           }
-        } else {
-          throw err;
         }
       }
 
@@ -4210,6 +4213,14 @@ function App() {
         tag={deleteTagTarget}
         remotes={remotes}
         onConfirm={handleConfirmDeleteTag}
+      />
+
+      {/* DELETE BRANCH MODAL */}
+      <DeleteBranchModal
+        isOpen={!!deleteBranchTarget}
+        onClose={() => setDeleteBranchTarget(null)}
+        branch={deleteBranchTarget}
+        onConfirm={handleConfirmDeleteBranch}
       />
 
       {/* STASH MODAL */}

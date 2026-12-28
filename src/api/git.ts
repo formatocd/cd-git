@@ -255,6 +255,10 @@ export async function commitChanges(
   return invoke<string>("commit_changes", { path, message, amend });
 }
 
+export async function getLastCommitMessage(path: string): Promise<string | null> {
+  return invoke<string | null>("get_last_commit_message", { path });
+}
+
 export async function getRemotes(path: string): Promise<RemoteInfo[]> {
   return invoke<RemoteInfo[]>("get_remotes", { path });
 }

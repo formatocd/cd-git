@@ -9,23 +9,23 @@ importers:
   .:
     dependencies:
       '@fontsource-variable/inter':
-        specifier: ^6.0.0
-        version: 6.0.0
+        specifier: ^6.0.1
+        version: 6.0.1
       '@fontsource-variable/jetbrains-mono':
-        specifier: ^6.0.0
-        version: 6.0.0
+        specifier: ^6.0.1
+        version: 6.0.1
       '@fontsource/comic-mono':
         specifier: ^6.0.0
         version: 6.0.0
       '@fontsource/ibm-plex-mono':
-        specifier: ^6.0.0
-        version: 6.0.0
+        specifier: ^6.0.1
+        version: 6.0.1
       '@fontsource/noto-sans-mono':
-        specifier: ^6.0.0
-        version: 6.0.0
+        specifier: ^6.0.1
+        version: 6.0.1
       '@fontsource/roboto-mono':
-        specifier: ^6.0.0
-        version: 6.0.0
+        specifier: ^6.0.1
+        version: 6.0.1
       '@fontsource/ubuntu-mono':
         specifier: ^6.0.0
         version: 6.0.0
@@ -35,9 +35,6 @@ importers:
       '@tauri-apps/plugin-dialog':
         specifier: ^2.9.0
         version: 2.9.0
-      '@tauri-apps/plugin-opener':
-        specifier: ^2.7.3
-        version: 2.7.3
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -72,23 +69,23 @@ importers:
 
 packages:
 
-  '@fontsource-variable/inter@6.0.0':
-    resolution: {integrity: sha512-sMmOXLk3u91uicB3uoUosbHxmCsVDkUmoLLWerjtW84E7GM7+l7UWnL88QpLGBu+Q+LSVGRUAke1POLzaTCFng==}
+  '@fontsource-variable/inter@6.0.1':
+    resolution: {integrity: sha512-VFakf7imBMTVCdtuReS2pq/Bg7oD+aN6iEl50LgA9Xtw8+IiI94JDRfTNhzbtSrOB5a30GddSB0xLOxqvaa8Hw==}
 
-  '@fontsource-variable/jetbrains-mono@6.0.0':
-    resolution: {integrity: sha512-AT+eaG6UbSPcSRfaavnNI7qQMYWUW8lZEOM88VXM5LnTjCyIcLEkQvq8SK2/tvMpSUnBB3m40Ac6WoqhVR4eXg==}
+  '@fontsource-variable/jetbrains-mono@6.0.1':
+    resolution: {integrity: sha512-pEUszzkFWBr/FrxImOcZTdfCiTFD1iZZzgQUfz78UpTJdCBpvJvixxseHjzBzlwPRW31JtKlJ8xT7jCurnUqOg==}
 
   '@fontsource/comic-mono@6.0.0':
     resolution: {integrity: sha512-kGIgxIzMSXXOK2Zu76FoEicz7DmXTQiuvnIGgnRUeNRPVwEg/9Dmpzm9193lduVSoqNXdwWaM+bFQuHqOMdErQ==}
 
-  '@fontsource/ibm-plex-mono@6.0.0':
-    resolution: {integrity: sha512-tx9ksbWJzCJLroqro+mscU1O82pkhY1EnMmzToY6GPJ+wmVPYiQfgykYzzk/XX59PP0PexpbpDZANHbidMAsQw==}
+  '@fontsource/ibm-plex-mono@6.0.1':
+    resolution: {integrity: sha512-toZqdB27XPNgxVFgI9Tb+plJW+bYpppIKFObbFZCG31Vf5RC3e5xvRK1n7vxTTVGf3Z7qfHvFmTZ/GaawWpY5w==}
 
-  '@fontsource/noto-sans-mono@6.0.0':
-    resolution: {integrity: sha512-hAJ4vYuXTG08JKiT9FTMsaLPjWh4T0tn5lJ0waxMVhsQKMP0rn1+8hnx1/IVpnQlCSH5oe5RgIEvmrxS9hTaqg==}
+  '@fontsource/noto-sans-mono@6.0.1':
+    resolution: {integrity: sha512-Bo/DcETi92WT2mnVUXLZ1+lmeMPU1hkfcNC0p9/WmOXSLhA7PFLyDfwA83YTAc6Yk+sSQo9wFpjF7nv3oEcdnw==}
 
-  '@fontsource/roboto-mono@6.0.0':
-    resolution: {integrity: sha512-r15o4ezbdDIpvEJM2VFgVzn4egPGhEbl+gaAtj2e//+fgKrF03uTFXUg+X9ypdVJoAQGPwYaJ+38wp5RP9Spyg==}
+  '@fontsource/roboto-mono@6.0.1':
+    resolution: {integrity: sha512-l18dybjEyAeyqQWxbzVDiC6Don80ZxyZhTY3uS3bxXjuRKnMII9YLbyfRpkxMl5z+ErXh7l3seqCtZHn4It6cA==}
 
   '@fontsource/ubuntu-mono@6.0.0':
     resolution: {integrity: sha512-0p/e41ypqHJxhC65Sd9B0jo+xTJfbiSiN+8/4cl1egBPJPzqrL+I1NO/0FYN6VvQtlHTdU6eaEIaFw0DppeHSA==}
@@ -390,9 +387,6 @@ packages:
 
   '@tauri-apps/plugin-dialog@2.9.0':
     resolution: {integrity: sha512-2IMHbcnBGurmEEe88uPd3/okUZdL9RgAkQem7N1lNWDnegsnQufHyeu79sIm+A20GeN34jZlxj5KEckAQIWk6w==}
-
-  '@tauri-apps/plugin-opener@2.7.3':
-    resolution: {integrity: sha512-Nm+v7vLBCDzYZxrmCJhpMgtPsPsKt5myMs7SMU/aBjPOmAFI1RrHfhMz7t5KlxjMOzRcelyNq1/j0pmC9SmBVA==}
 
   '@types/react-dom@19.3.0':
     resolution: {integrity: sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q==}
@@ -757,17 +751,17 @@ packages:
 
 snapshots:
 
-  '@fontsource-variable/inter@6.0.0': {}
+  '@fontsource-variable/inter@6.0.1': {}
 
-  '@fontsource-variable/jetbrains-mono@6.0.0': {}
+  '@fontsource-variable/jetbrains-mono@6.0.1': {}
 
   '@fontsource/comic-mono@6.0.0': {}
 
-  '@fontsource/ibm-plex-mono@6.0.0': {}
+  '@fontsource/ibm-plex-mono@6.0.1': {}
 
-  '@fontsource/noto-sans-mono@6.0.0': {}
+  '@fontsource/noto-sans-mono@6.0.1': {}
 
-  '@fontsource/roboto-mono@6.0.0': {}
+  '@fontsource/roboto-mono@6.0.1': {}
 
   '@fontsource/ubuntu-mono@6.0.0': {}
 
@@ -962,10 +956,6 @@ snapshots:
       '@tauri-apps/cli-win32-x64-msvc': 2.13.1
 
   '@tauri-apps/plugin-dialog@2.9.0':
-    dependencies:
-      '@tauri-apps/api': 2.13.0
-
-  '@tauri-apps/plugin-opener@2.7.3':
     dependencies:
       '@tauri-apps/api': 2.13.0
 

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-28
+
+### Added
+- **Amend Commit Message Prefill:** Automatically populates the commit message field with the full `HEAD` commit message (`git log -1 HEAD --format=%B`) when enabling **Amend last commit**, restoring any previous unedited draft if unchecked.
+- **Force Delete Option in Branch Deletion Modal:** Replaced the native branch deletion confirmation dialog with an in-app modal (`DeleteBranchModal`) including a **Force delete (`git branch -D`)** checkbox.
+
+### Changed
+- **Full-Width Commit Message Box:** Moved the commit box to span the full width at the bottom of the Working Copy view across both the staging panels and the diff viewer.
+- **Dependencies:** Updated `@fontsource/*` frontend packages (`6.0.0` → `6.0.1`) and compatible Rust crates (including `field-offset` `0.3.8`, resolving the yanked crate warning).
+
+### Security
+- **Removed Unused `tauri-plugin-opener`:** Removed the unused `tauri-plugin-opener` / `@tauri-apps/plugin-opener` plugin, eliminating the transitive Linux `zbus` vulnerability (`RUSTSEC-2026-0724`) and its unmaintained D-Bus companion warnings.
+- **Extended Git Argument Validation:** Applied `validate_git_arg` (rejecting leading `-` and NUL bytes) across remote and branch Git commands (`fetch_remote`, `pull_changes`, `push_changes`, `add_remote`, `remove_remote`, `update_remote_url`, `checkout_branch`, `checkout_remote_branch`, `create_branch`, `delete_branch`, `delete_remote_branch`, `merge_branch`, `push_tag`, and `check_remote_tag`) to prevent Git argument injection.
+
 ## [1.1.0] - 2026-12-27
 
 ### Added
@@ -59,6 +73,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added strict URL character validation before launching external browsers and `--` option separators in `git clone` / `git ls-remote` to prevent Git argument injection.
 - Updated `vite` to `8.4.4` to resolve `GHSA-p4f5-76q4-ffq7` and synchronized Tauri v2 dependencies.
 
-[Unreleased]: https://github.com/formatocd/cd-git/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/formatocd/cd-git/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/formatocd/cd-git/releases/tag/v1.1.1
 [1.1.0]: https://github.com/formatocd/cd-git/releases/tag/v1.1.0
 [1.0.1]: https://github.com/formatocd/cd-git/releases/tag/v1.0.1
