@@ -462,12 +462,14 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
   };
 
   return (
-    <div className="flex flex-1 overflow-hidden bg-[#141416]">
-      {/* LEFT / MIDDLE: STAGING PANELS & COMMIT BOX */}
-      <div
-        style={{ width: `${filesColWidth}px` }}
-        className="flex flex-col border-r border-zinc-800 bg-[#19191c] shrink-0 overflow-hidden"
-      >
+    <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-[#141416]">
+      {/* TOP: STAGING PANELS & DIFF VIEWER */}
+      <div className="flex flex-1 min-h-0 overflow-hidden">
+        {/* LEFT / MIDDLE: STAGING PANELS */}
+        <div
+          style={{ width: `${filesColWidth}px` }}
+          className="flex flex-col border-r border-zinc-800 bg-[#19191c] shrink-0 overflow-hidden"
+        >
         {/* Messages */}
         {errorMsg && (
           <div className="p-2 bg-rose-950/40 border-b border-rose-800 text-rose-300 text-[11px] flex items-center justify-between">
@@ -513,15 +515,6 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
           batchActionLabel="Stage"
           onAllAction={handleStageAll}
           allActionLabel="Stage all"
-        />
-
-        {/* 3. COMMIT MESSAGE & SUBMIT BOX */}
-        <CommitBox
-          repoPath={repoPath}
-          stagedCount={status.staged.length}
-          suggestedMergeMessage={suggestedMergeMessage}
-          isCommitting={isCommitting}
-          onCommit={handleCommit}
         />
       </div>
 
@@ -605,6 +598,16 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
           />
         </div>
       </div>
+      </div>
+
+      {/* BOTTOM: FULL-WIDTH COMMIT MESSAGE & SUBMIT BOX */}
+      <CommitBox
+        repoPath={repoPath}
+        stagedCount={status.staged.length}
+        suggestedMergeMessage={suggestedMergeMessage}
+        isCommitting={isCommitting}
+        onCommit={handleCommit}
+      />
     </div>
   );
 };
