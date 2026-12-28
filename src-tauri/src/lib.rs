@@ -157,6 +157,11 @@ async fn commit_changes(path: String, message: String, amend: bool) -> Result<St
 }
 
 #[tauri::command]
+async fn get_last_commit_message(path: String) -> Result<Option<String>, String> {
+    run_blocking(move || git::get_last_commit_message(&path)).await
+}
+
+#[tauri::command]
 async fn get_remotes(path: String) -> Result<Vec<RemoteInfo>, String> {
     run_blocking(move || git::get_remotes(&path)).await
 }
@@ -558,6 +563,7 @@ pub fn run() {
             discard_files,
             discard_all_changes,
             commit_changes,
+            get_last_commit_message,
             get_remotes,
             get_ahead_behind,
             fetch_remote,

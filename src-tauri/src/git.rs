@@ -826,6 +826,27 @@ pub fn commit_changes(repo_path: &str, message: &str, amend: bool) -> Result<Str
     Ok(String::from_utf8_lossy(&output.stdout).to_string())
 }
 
+pub fn get_last_commit_message(repo_path: &str) -> Result<Option<String>, String> {
+    let output = create_git_command(repo_path)
+        .args(["log", "-1", "HEAD", "--format=%B"])
+        .output()
+        .map_err(|e| format!("Failed to read last commit message: {}", e))?;
+
+    if !output.status.success() {
+        return Ok(None);
+    }
+
+    let msg = String::from_utf8_lossy(&output.stdout)
+        .trim_end_matches(&['\r', '\n'][..])
+        .to_string();
+
+    if msg.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(msg))
+    }
+}
+
 // ---------------------------------------------------------
 // Remote Operations
 // ---------------------------------------------------------

@@ -12,6 +12,7 @@ import {
   unstageAll,
   discardFiles,
   commitChanges,
+  getLastCommitMessage,
   getMergeMessage,
   applyHunkPatch,
   resolveConflict,
@@ -37,8 +38,14 @@ const CommitBox: React.FC<CommitBoxProps> = React.memo(
   ({ repoPath, stagedCount, suggestedMergeMessage, isCommitting, onCommit }) => {
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
     const [isAmend, setIsAmend] = useState(false);
+    const draftBeforeAmendRef = useRef<string | null>(null);
+    const amendMessageRef = useRef<string | null>(null);
+    const amendReqIdRef = useRef(0);
 
     useEffect(() => {
+      amendReqIdRef.current += 1;
+      draftBeforeAmendRef.current = null;
+      amendMessageRef.current = null;
       if (textareaRef.current) {
         textareaRef.current.value = "";
       }
@@ -51,6 +58,35 @@ const CommitBox: React.FC<CommitBoxProps> = React.memo(
       }
     }, [suggestedMergeMessage]);
 
+    const handleAmendChange = async (checked: boolean) => {
+      const reqId = ++amendReqIdRef.current;
+      setIsAmend(checked);
+
+      if (checked) {
+        draftBeforeAmendRef.current = textareaRef.current?.value ?? "";
+        try {
+          const lastMsg = await getLastCommitMessage(repoPath);
+          if (reqId !== amendReqIdRef.current) return;
+          if (lastMsg !== null && textareaRef.current) {
+            textareaRef.current.value = lastMsg;
+            amendMessageRef.current = lastMsg;
+          }
+        } catch (err) {
+          console.error("Failed to fetch last commit message:", err);
+        }
+      } else {
+        if (
+          textareaRef.current &&
+          amendMessageRef.current !== null &&
+          textareaRef.current.value === amendMessageRef.current
+        ) {
+          textareaRef.current.value = draftBeforeAmendRef.current ?? "";
+        }
+        draftBeforeAmendRef.current = null;
+        amendMessageRef.current = null;
+      }
+    };
+
     const handleSubmit = async () => {
       const msg = textareaRef.current?.value ?? "";
       const ok = await onCommit(msg, isAmend);
@@ -58,6 +94,8 @@ const CommitBox: React.FC<CommitBoxProps> = React.memo(
         if (textareaRef.current) {
           textareaRef.current.value = "";
         }
+        draftBeforeAmendRef.current = null;
+        amendMessageRef.current = null;
         setIsAmend(false);
       }
     };
@@ -84,7 +122,7 @@ const CommitBox: React.FC<CommitBoxProps> = React.memo(
             <input
               type="checkbox"
               checked={isAmend}
-              onChange={(e) => setIsAmend(e.target.checked)}
+              onChange={(e) => handleAmendChange(e.target.checked)}
               className="rounded bg-zinc-800 border-zinc-700 text-sky-500 focus:ring-0"
             />
             <span>Amend last commit</span>
