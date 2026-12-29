@@ -3,6 +3,9 @@ name = "cd-git"
 version = "1.1.1"
 description = "CD Git - Cross-platform graphical Git client"
 authors = ["Carlos Durán"]
+license = "MIT"
+homepage = "https://formatocd.es/cd-git/"
+repository = "https://github.com/formatocd/cd-git"
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

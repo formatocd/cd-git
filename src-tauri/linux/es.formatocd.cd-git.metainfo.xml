@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>es.formatocd.cd-git</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>CD Git</name>
+  <summary>Fast, lightweight cross-platform Git client</summary>
+  <description>
+    <p>
+      CD Git is a fast, lightweight, open-source cross-platform graphical Git client
+      built with Rust, Tauri v2, and React.
+    </p>
+  </description>
+  <url type="homepage">https://formatocd.es/cd-git/</url>
+  <url type="vcs-browser">https://github.com/formatocd/cd-git</url>
+  <url type="bugtracker">https://github.com/formatocd/cd-git/issues</url>
+  <developer id="es.formatocd">
+    <name>Carlos Durán</name>
+  </developer>
+  <provides>
+    <binary>cd_git</binary>
+  </provides>
+  <categories>
+    <category>Development</category>
+    <category>RevisionControl</category>
+  </categories>
+</component>

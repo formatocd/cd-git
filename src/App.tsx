@@ -75,6 +75,12 @@ import { WorkflowModal } from "./components/WorkflowModal";
 import { HooksModal } from "./components/HooksModal";
 import { NewTabModal } from "./components/NewTabModal";
 import { RepoSettingsModal } from "./components/RepoSettingsModal";
+import {
+  AppSettingsModal,
+  ThemeMode,
+  MonoFontId,
+  MONO_FONT_OPTIONS,
+} from "./components/AppSettingsModal";
 import { AboutModal } from "./components/AboutModal";
 import { UpdateModal } from "./components/UpdateModal";
 import { UpdateInfo, checkForUpdates } from "./utils/updates";
@@ -108,9 +114,6 @@ import {
   Hash,
   Terminal,
   Settings,
-  Sun,
-  Moon,
-  Monitor,
   Info,
   ExternalLink,
 } from "./components/Icons";
@@ -126,52 +129,6 @@ interface RecentRepo {
   name: string;
   lastOpened: number;
 }
-
-type ThemeMode = "dark" | "light" | "system";
-type MonoFontId =
-  | "jetbrains-mono"
-  | "noto-mono"
-  | "roboto-mono"
-  | "comic-mono"
-  | "ubuntu-mono"
-  | "ibm-plex-mono";
-
-const MONO_FONT_OPTIONS: ReadonlyArray<{
-  id: MonoFontId;
-  label: string;
-  family: string;
-}> = [
-  {
-    id: "jetbrains-mono",
-    label: "JetBrains Mono",
-    family: '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace',
-  },
-  {
-    id: "noto-mono",
-    label: "Noto Mono",
-    family: '"Noto Sans Mono", ui-monospace, monospace',
-  },
-  {
-    id: "roboto-mono",
-    label: "Roboto Mono",
-    family: '"Roboto Mono", ui-monospace, monospace',
-  },
-  {
-    id: "comic-mono",
-    label: "Comic Mono",
-    family: '"Comic Mono", ui-monospace, monospace',
-  },
-  {
-    id: "ubuntu-mono",
-    label: "Ubuntu Mono",
-    family: '"Ubuntu Mono", ui-monospace, monospace',
-  },
-  {
-    id: "ibm-plex-mono",
-    label: "IBM Plex Mono",
-    family: '"IBM Plex Mono", ui-monospace, monospace',
-  },
-];
 
 type HistoryColumnId = "graph" | "description" | "hash" | "author" | "date";
 type SidebarSectionKey = "local" | "remote" | "tags" | "stashes";
@@ -231,6 +188,12 @@ const STORAGE_ACTIVE_KEY = IS_DEV ? "cdgit.dev.activeRepoPath" : "easygit.active
 const STORAGE_RECENT_KEY = IS_DEV ? "cdgit.dev.recentRepos" : "easygit.recentRepos";
 const STORAGE_THEME_KEY = IS_DEV ? "cdgit.dev.theme" : "cdgit.theme";
 const STORAGE_MONO_FONT_KEY = IS_DEV ? "cdgit.dev.monoFont" : "cdgit.monoFont";
+const STORAGE_AUTO_CHECK_UPDATES_KEY = IS_DEV
+  ? "cdgit.dev.autoCheckUpdates"
+  : "cdgit.autoCheckUpdates";
+const STORAGE_EXTERNAL_EDITOR_KEY = IS_DEV
+  ? "cdgit.dev.externalEditor"
+  : "cdgit.externalEditor";
 const STORAGE_GRAPH_ORDER_KEY = IS_DEV ? "cdgit.dev.graphOrder" : "cdgit.graphOrder";
 const STORAGE_GRAPH_LANES_KEY = IS_DEV ? "cdgit.dev.graphLanes" : "cdgit.graphLanes";
 const STORAGE_HISTORY_COLUMNS_KEY = IS_DEV ? "cdgit.dev.historyColumns" : "cdgit.historyColumns";
@@ -647,7 +610,42 @@ function App() {
     }
   }, [themeMode]);
 
-  const [isThemeMenuOpen, setIsThemeMenuOpen] = useState(false);
+  const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_AUTO_CHECK_UPDATES_KEY);
+      if (saved === "false") return false;
+      if (saved === "true") return true;
+    } catch {
+      // ignore storage errors
+    }
+    return true;
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_AUTO_CHECK_UPDATES_KEY, String(autoCheckUpdates));
+    } catch {
+      // ignore storage errors
+    }
+  }, [autoCheckUpdates]);
+
+  const [externalEditor, setExternalEditor] = useState<string>(() => {
+    try {
+      return localStorage.getItem(STORAGE_EXTERNAL_EDITOR_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_EXTERNAL_EDITOR_KEY, externalEditor);
+    } catch {
+      // ignore storage errors
+    }
+  }, [externalEditor]);
+
+  const [isAppSettingsOpen, setIsAppSettingsOpen] = useState(false);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
@@ -655,20 +653,6 @@ function App() {
   const [gitVersion, setGitVersion] = useState<string | null>(null);
   const [checkingGit, setCheckingGit] = useState(false);
   const gitAvailableRef = useRef<boolean | null>(null);
-
-  useEffect(() => {
-    if (!isThemeMenuOpen) return;
-    const handleClose = () => setIsThemeMenuOpen(false);
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setIsThemeMenuOpen(false);
-    };
-    window.addEventListener("click", handleClose);
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("click", handleClose);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isThemeMenuOpen]);
 
   const [repoPath, setRepoPath] = useState("");
   const [summary, setSummary] = useState<RepoSummary | null>(null);
@@ -1305,8 +1289,9 @@ function App() {
     });
   }, []);
 
-  // Silent background check for app updates via GitHub Releases
+  // Silent background check for app updates via GitHub Releases (when enabled in settings)
   useEffect(() => {
+    if (!autoCheckUpdates) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
       checkForUpdates()
@@ -2778,7 +2763,7 @@ function App() {
               type="button"
               onClick={() => {
                 setIsRepoMenuOpen(false);
-                setIsThemeMenuOpen(false);
+                setIsAppSettingsOpen(false);
                 setIsUpdateModalOpen(true);
               }}
               className="flex items-center space-x-1 px-2 py-1 rounded bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-700/70 text-emerald-300 text-[11px] font-semibold transition cursor-pointer"
@@ -2789,88 +2774,23 @@ function App() {
             </button>
           )}
 
-          <div className="relative">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsRepoMenuOpen(false);
-                setIsThemeMenuOpen((v) => !v);
-              }}
-              className="flex items-center justify-center p-1.5 rounded text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition cursor-pointer"
-              title="Appearance & Settings"
-            >
-              <Settings size={15} className="text-zinc-400 hover:text-sky-400 transition-colors" />
-            </button>
-
-            {isThemeMenuOpen && (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="absolute right-0 top-full mt-1.5 w-52 bg-zinc-900 border border-zinc-700 rounded-md shadow-2xl py-1 z-50 text-xs text-zinc-200"
-              >
-                <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 border-b border-zinc-800">
-                  Theme
-                </div>
-                {(
-                  [
-                    { id: "light", label: "Light", icon: <Sun size={13} className="text-amber-400 shrink-0" /> },
-                    { id: "dark", label: "Dark", icon: <Moon size={13} className="text-sky-400 shrink-0" /> },
-                    { id: "system", label: "System", icon: <Monitor size={13} className="text-emerald-400 shrink-0" /> },
-                  ] as const
-                ).map((opt) => {
-                  const active = themeMode === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setThemeMode(opt.id);
-                      }}
-                      className={`w-full text-left px-3 py-1.5 hover:bg-zinc-800 flex items-center justify-between cursor-pointer transition-colors ${
-                        active ? "text-sky-300 font-semibold bg-zinc-800/50" : ""
-                      }`}
-                    >
-                      <span className="flex items-center space-x-2">
-                        {opt.icon}
-                        <span>{opt.label}</span>
-                      </span>
-                      {active && <CheckCircle2 size={12} className="text-sky-400 shrink-0" />}
-                    </button>
-                  );
-                })}
-
-                <div className="mt-1 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500 border-y border-zinc-800">
-                  Monospace Font
-                </div>
-                {MONO_FONT_OPTIONS.map((opt) => {
-                  const active = monoFont === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setMonoFont(opt.id);
-                      }}
-                      className={`w-full text-left px-3 py-1.5 hover:bg-zinc-800 flex items-center justify-between cursor-pointer transition-colors ${
-                        active ? "text-sky-300 font-semibold bg-zinc-800/50" : ""
-                      }`}
-                    >
-                      <span style={{ fontFamily: opt.family }} className="truncate">
-                        {opt.label}
-                      </span>
-                      {active && <CheckCircle2 size={12} className="text-sky-400 shrink-0 ml-2" />}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setIsRepoMenuOpen(false);
+              setIsAppSettingsOpen(true);
+            }}
+            className="flex items-center justify-center p-1.5 rounded text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition cursor-pointer"
+            title="Application Settings"
+          >
+            <Settings size={15} className="text-zinc-400 hover:text-sky-400 transition-colors" />
+          </button>
 
           <button
             type="button"
             onClick={() => {
               setIsRepoMenuOpen(false);
-              setIsThemeMenuOpen(false);
+              setIsAppSettingsOpen(false);
               setIsAboutOpen(true);
             }}
             className="flex items-center justify-center p-1.5 rounded text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition cursor-pointer"
@@ -4246,6 +4166,19 @@ function App() {
       />
 
       {/* ERROR MODAL (DISMISSED WITH ACEPTAR BUTTON) */}
+      <AppSettingsModal
+        isOpen={isAppSettingsOpen}
+        onClose={() => setIsAppSettingsOpen(false)}
+        themeMode={themeMode}
+        onThemeChange={setThemeMode}
+        monoFont={monoFont}
+        onMonoFontChange={setMonoFont}
+        autoCheckUpdates={autoCheckUpdates}
+        onAutoCheckUpdatesChange={setAutoCheckUpdates}
+        externalEditor={externalEditor}
+        onExternalEditorChange={setExternalEditor}
+      />
+
       <AboutModal
         isOpen={isAboutOpen}
         onClose={() => setIsAboutOpen(false)}

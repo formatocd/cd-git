@@ -32,6 +32,10 @@
     "shortDescription": "Fast, lightweight cross-platform Git client",
     "longDescription": "CD Git is a fast, lightweight, open-source cross-platform graphical Git client built with Rust, Tauri v2, and React.",
     "copyright": "Copyright (c) 2026 Carlos Durán (formatocd)",
+    "license": "MIT",
+    "licenseFile": "../LICENSE",
+    "homepage": "https://formatocd.es/cd-git/",
+    "publisher": "Carlos Durán (formatocd)",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -39,6 +43,18 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/share/metainfo/es.formatocd.cd-git.metainfo.xml": "./linux/es.formatocd.cd-git.metainfo.xml"
+        }
+      },
+      "rpm": {
+        "files": {
+          "/usr/share/metainfo/es.formatocd.cd-git.metainfo.xml": "./linux/es.formatocd.cd-git.metainfo.xml"
+        }
+      }
+    },
     "windows": {
       "nsis": {
         "template": "./windows/installer.nsi"
