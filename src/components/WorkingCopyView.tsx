@@ -15,6 +15,7 @@ import {
   getLastCommitMessage,
   getMergeMessage,
   applyHunkPatch,
+  applyPartialHunkPatch,
   resolveConflict,
 } from "../api/git";
 import { DiffViewer } from "./DiffViewer";
@@ -418,6 +419,63 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
     }
   }
 
+  async function handleStageLines(hunkPatch: string, selectedIndices: number[]) {
+    if (!selectedFile || hunkActionBusy || selectedIndices.length === 0) return;
+    setHunkActionBusy(true);
+    setErrorMsg(null);
+    try {
+      await applyPartialHunkPatch(repoPath, hunkPatch, selectedIndices, "stage");
+      setDiffRefreshKey((k) => k + 1);
+      await refreshStatus(selectedFile, true);
+    } catch (err: unknown) {
+      setErrorMsg(typeof err === "string" ? err : String(err));
+    } finally {
+      setHunkActionBusy(false);
+    }
+  }
+
+  async function handleUnstageLines(hunkPatch: string, selectedIndices: number[]) {
+    if (!selectedFile || hunkActionBusy || selectedIndices.length === 0) return;
+    setHunkActionBusy(true);
+    setErrorMsg(null);
+    try {
+      await applyPartialHunkPatch(repoPath, hunkPatch, selectedIndices, "unstage");
+      setDiffRefreshKey((k) => k + 1);
+      await refreshStatus(selectedFile, true);
+    } catch (err: unknown) {
+      setErrorMsg(typeof err === "string" ? err : String(err));
+    } finally {
+      setHunkActionBusy(false);
+    }
+  }
+
+  async function handleDiscardLines(hunkPatch: string, selectedIndices: number[]) {
+    if (!selectedFile || hunkActionBusy || selectedIndices.length === 0) return;
+    const count = selectedIndices.length;
+    const confirmed = await ask(
+      `Are you sure you want to discard ${count} selected line${count === 1 ? "" : "s"} from '${selectedFile.path}'?\n\nThis action cannot be undone.`,
+      {
+        title: "Discard Selected Lines",
+        kind: "warning",
+        okLabel: count === 1 ? "Discard Line" : `Discard ${count} Lines`,
+        cancelLabel: "Cancel",
+      },
+    );
+    if (!confirmed) return;
+
+    setHunkActionBusy(true);
+    setErrorMsg(null);
+    try {
+      await applyPartialHunkPatch(repoPath, hunkPatch, selectedIndices, "discard");
+      setDiffRefreshKey((k) => k + 1);
+      await refreshStatus(selectedFile, true);
+    } catch (err: unknown) {
+      setErrorMsg(typeof err === "string" ? err : String(err));
+    } finally {
+      setHunkActionBusy(false);
+    }
+  }
+
   async function handleResolveConflict(strategy: "ours" | "theirs" | "mark_resolved") {
     if (!selectedFile || hunkActionBusy) return;
     if (strategy === "ours" || strategy === "theirs") {
@@ -630,6 +688,27 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
             onUnstageHunk={
               selectedFile && selectedFile.is_staged && selectedFile.status !== "C"
                 ? handleUnstageHunk
+                : undefined
+            }
+            onStageLines={
+              selectedFile &&
+              !selectedFile.is_staged &&
+              selectedFile.status !== "C" &&
+              selectedFile.status !== "?"
+                ? handleStageLines
+                : undefined
+            }
+            onDiscardLines={
+              selectedFile &&
+              !selectedFile.is_staged &&
+              selectedFile.status !== "C" &&
+              selectedFile.status !== "?"
+                ? handleDiscardLines
+                : undefined
+            }
+            onUnstageLines={
+              selectedFile && selectedFile.is_staged && selectedFile.status !== "C"
+                ? handleUnstageLines
                 : undefined
             }
             hunkActionBusy={hunkActionBusy}

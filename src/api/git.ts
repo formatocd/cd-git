@@ -542,6 +542,22 @@ export async function applyHunkPatch(
   return invoke<void>("apply_hunk_patch", { path, patch, cached, reverse });
 }
 
+export type PartialPatchMode = "stage" | "unstage" | "discard";
+
+export async function applyPartialHunkPatch(
+  path: string,
+  hunkPatch: string,
+  selectedIndices: number[],
+  mode: PartialPatchMode,
+): Promise<void> {
+  return invoke<void>("apply_partial_hunk_patch", {
+    path,
+    hunkPatch,
+    selectedIndices,
+    mode,
+  });
+}
+
 export async function resolveConflict(
   path: string,
   filePath: string,
