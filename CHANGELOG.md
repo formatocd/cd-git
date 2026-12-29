@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-30
+
+### Added
+- **Commit History Search & Filtering:** Added a search/filter bar in the History toolbar supporting **All**, **Message** (`--grep`), **Author** (`--author`), **Hash**, and **File Path** (`-- <path>`) filtering with `Ctrl/Cmd+F` focus, active match counter, clear button, and empty-state guidance, fully compatible with virtualized infinite scrolling.
+- **Line-Level Staging, Unstaging & Discarding:** Added individual line and range (`Shift+Click`, `Ctrl/Cmd+Click`) selection inside diff hunks in `DiffViewer` with contextual **Stage Selected**, **Discard Selected** (with confirmation), and **Unstage Selected** actions backed by a pure Rust partial-patch builder (`patch.rs`) with unit tests.
+- **External Merge Tool / Editor Integration:** Added **Open in Merge Tool** on conflicted files in Working Copy, launching Git's configured `merge.tool` (`git mergetool --no-prompt`) or a configurable fallback external editor command from **Application Settings** asynchronously with automatic status/diff refresh upon return.
+- **Conflict Block Highlighting & Diff Word Wrap:** Color-coded conflict blocks in `DiffViewer` to match **Use Mine (Ours)** (blue) and **Use Theirs** (purple) plus `diff3` base sections, and added a persistent **Wrap** toggle for long diff lines.
+- **Cancellable Remote Operations:** Added clean cancellation for in-progress `fetch`, `pull`, and `push` commands (`cancel_git_operation`), terminating the active Git process tree cleanly with UI cancel controls and toast notifications.
+- **Guided Branch Switch with Uncommitted Changes:** Enhanced `ConfirmCheckoutModal` with **Stash changes & switch** (recommended default, with optional `-u` untracked files), **Switch without stashing**, and **Discard & switch** for both local and remote branch checkouts.
+- **Application Settings & Startup Update Toggle:** Replaced the top-bar appearance dropdown with a dedicated **Application Settings** modal grouping Appearance (Theme, Monospace Font), Updates & Privacy (persistent toggle to disable automatic startup checks against `api.github.com`), and External Tools.
+- **Release Integrity & Linux AppStream Metadata:** Added automatic `SHA256SUMS.txt` generation in `scripts/rename-bundles.mjs`, added `license` (`MIT`), `licenseFile`, `homepage`, and `publisher` bundle metadata, and bundled Freedesktop AppStream MetaInfo (`es.formatocd.cd-git.metainfo.xml`) for `.deb` and `.rpm` packages.
+
+### Fixed
+- **Merge Commit Completion with Zero Staged Diffs:** Enabled **Commit Merge** when all merge conflicts are resolved and match `HEAD` (0 staged files), preventing users from getting stuck after resolving conflicts with *Use Mine (Ours)*.
+- **Pull Merge Conflict Handling:** Combined `stdout` and `stderr` in `pull_changes` so Git conflict messages are preserved, and automatically switched to **File Status** with a conflict summary when `pull` produces merge conflicts.
+- **Loading Overlay Repository Title:** Displayed the configured repository tab/recent title in the loading overlay instead of the raw folder name.
+
+### Changed
+- **Dependencies:** Updated `@fontsource/comic-mono` (`6.0.0` → `6.0.1`) and compatible Rust crate versions in `Cargo.lock`.
+
+### Security
+- **Security Policy (`SECURITY.md`):** Added `SECURITY.md` documenting responsible vulnerability disclosure via GitHub Security Advisories, supported versions, and local-first security/privacy practices.
+- **Safe External Tool Execution:** Parsed fallback external editor commands without shell interpolation (`cmd.exe` / `sh -c`) and validated conflict file paths against repository containment.
+- **Safe History Filter Arguments:** Used `--fixed-strings`, `--grep=`, `--author=`, and `--` pathspec separators in `git log` queries while rejecting NUL bytes.
+
 ## [1.1.1] - 2026-12-28
 
 ### Added
@@ -73,7 +98,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added strict URL character validation before launching external browsers and `--` option separators in `git clone` / `git ls-remote` to prevent Git argument injection.
 - Updated `vite` to `8.4.4` to resolve `GHSA-p4f5-76q4-ffq7` and synchronized Tauri v2 dependencies.
 
-[Unreleased]: https://github.com/formatocd/cd-git/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/formatocd/cd-git/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/formatocd/cd-git/releases/tag/v1.2.0
 [1.1.1]: https://github.com/formatocd/cd-git/releases/tag/v1.1.1
 [1.1.0]: https://github.com/formatocd/cd-git/releases/tag/v1.1.0
 [1.0.1]: https://github.com/formatocd/cd-git/releases/tag/v1.0.1

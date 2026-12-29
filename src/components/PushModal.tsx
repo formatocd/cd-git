@@ -1,5 +1,12 @@
-import React, { useState, useEffect } from "react";
-import { RemoteInfo, Branch, pushChanges } from "../api/git";
+import React, { useState, useEffect, useRef } from "react";
+import {
+  RemoteInfo,
+  Branch,
+  pushChanges,
+  cancelGitOperation,
+  createOperationId,
+  isOperationCancelledError,
+} from "../api/git";
 import { ArrowUp, X, AlertCircle, RefreshCw, AlertTriangle } from "./Icons";
 
 interface PushModalProps {
@@ -11,6 +18,7 @@ interface PushModalProps {
   remotes: RemoteInfo[];
   aheadCount: number;
   onSuccess: (output?: string) => void;
+  onCancelled?: () => void;
 }
 
 export const PushModal: React.FC<PushModalProps> = ({
@@ -22,6 +30,7 @@ export const PushModal: React.FC<PushModalProps> = ({
   remotes,
   aheadCount,
   onSuccess,
+  onCancelled,
 }) => {
   const [selectedRemote, setSelectedRemote] = useState<string>("origin");
   const [selectedBranch, setSelectedBranch] = useState<string>("");
@@ -29,12 +38,16 @@ export const PushModal: React.FC<PushModalProps> = ({
   const [setUpstream, setSetUpstream] = useState<boolean>(true);
   const [forceWithLease, setForceWithLease] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
+  const [cancelling, setCancelling] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const activeOpIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
       setError(null);
       setLoading(false);
+      setCancelling(false);
+      activeOpIdRef.current = null;
       setForceWithLease(false);
       return;
     }
@@ -56,17 +69,45 @@ export const PushModal: React.FC<PushModalProps> = ({
 
   const handlePush = async () => {
     if (!selectedRemote || !selectedBranch || !targetBranch) return;
+    const opId = createOperationId("push");
+    activeOpIdRef.current = opId;
     setLoading(true);
+    setCancelling(false);
     setError(null);
 
     try {
-      const output = await pushChanges(repoPath, selectedRemote, selectedBranch, forceWithLease, setUpstream);
+      const output = await pushChanges(
+        repoPath,
+        selectedRemote,
+        selectedBranch,
+        forceWithLease,
+        setUpstream,
+        opId,
+      );
       onSuccess(output);
       onClose();
     } catch (err: unknown) {
+      if (isOperationCancelledError(err)) {
+        onCancelled?.();
+        onClose();
+        return;
+      }
       setError(typeof err === "string" ? err : String(err));
     } finally {
+      activeOpIdRef.current = null;
       setLoading(false);
+      setCancelling(false);
+    }
+  };
+
+  const handleCancelOperation = async () => {
+    const opId = activeOpIdRef.current;
+    if (!opId || cancelling) return;
+    setCancelling(true);
+    try {
+      await cancelGitOperation(opId);
+    } catch {
+      // ignore if already finished
     }
   };
 
@@ -201,11 +242,15 @@ export const PushModal: React.FC<PushModalProps> = ({
         <div className="flex items-center justify-end space-x-2 px-4 py-3 bg-[#242428] border-t border-zinc-700/80">
           <button
             type="button"
-            onClick={onClose}
-            disabled={loading}
-            className="px-3 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition cursor-pointer font-medium"
+            onClick={loading ? handleCancelOperation : onClose}
+            disabled={cancelling}
+            className={`px-3 py-1.5 rounded transition cursor-pointer font-medium ${
+              loading
+                ? "bg-rose-700/80 hover:bg-rose-600 text-white disabled:opacity-50"
+                : "bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
+            }`}
           >
-            Cancel
+            {loading ? (cancelling ? "Cancelling..." : "Cancel Push") : "Cancel"}
           </button>
           <button
             type="button"

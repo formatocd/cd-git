@@ -9,6 +9,12 @@ interface CheckoutRemoteModalProps {
   remoteBranchName: string;
   existingLocalBranches: string[];
   onSuccess: () => void;
+  onLocalChangesConflict?: (
+    localBranch: string,
+    remoteBranch: string,
+    track: boolean,
+    errorDetails: string,
+  ) => void;
 }
 
 export const CheckoutRemoteModal: React.FC<CheckoutRemoteModalProps> = ({
@@ -18,6 +24,7 @@ export const CheckoutRemoteModal: React.FC<CheckoutRemoteModalProps> = ({
   remoteBranchName,
   existingLocalBranches,
   onSuccess,
+  onLocalChangesConflict,
 }) => {
   const [localName, setLocalName] = useState("");
   const [track, setTrack] = useState(true);
@@ -65,7 +72,20 @@ export const CheckoutRemoteModal: React.FC<CheckoutRemoteModalProps> = ({
       onSuccess();
       onClose();
     } catch (err: unknown) {
-      setError(typeof err === "string" ? err : String(err));
+      const msg = typeof err === "string" ? err : String(err);
+      const lower = msg.toLowerCase();
+      if (
+        onLocalChangesConflict &&
+        (lower.includes("overwritten by checkout") ||
+          lower.includes("local changes") ||
+          lower.includes("uncommitted") ||
+          lower.includes("would be overwritten"))
+      ) {
+        onLocalChangesConflict(name, remoteBranchName, track, msg);
+        onClose();
+        return;
+      }
+      setError(msg);
     } finally {
       setLoading(false);
     }

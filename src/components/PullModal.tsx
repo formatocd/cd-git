@@ -1,5 +1,13 @@
-import React, { useState, useEffect } from "react";
-import { RemoteInfo, Branch, pullChanges, isMerging } from "../api/git";
+import React, { useState, useEffect, useRef } from "react";
+import {
+  RemoteInfo,
+  Branch,
+  pullChanges,
+  isMerging,
+  cancelGitOperation,
+  createOperationId,
+  isOperationCancelledError,
+} from "../api/git";
 import { ArrowDown, X, AlertCircle, RefreshCw } from "./Icons";
 
 interface PullModalProps {
@@ -11,6 +19,7 @@ interface PullModalProps {
   remoteBranches: Branch[];
   onSuccess: (output?: string) => void;
   onConflict?: (output: string) => void;
+  onCancelled?: () => void;
 }
 
 export const PullModal: React.FC<PullModalProps> = ({
@@ -22,18 +31,23 @@ export const PullModal: React.FC<PullModalProps> = ({
   remoteBranches,
   onSuccess,
   onConflict,
+  onCancelled,
 }) => {
   const [selectedRemote, setSelectedRemote] = useState<string>("origin");
   const [selectedBranch, setSelectedBranch] = useState<string>("");
   const [rebase, setRebase] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
+  const [cancelling, setCancelling] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const activeOpIdRef = useRef<string | null>(null);
 
   // Initialize selected remote and branch when opened
   useEffect(() => {
     if (!isOpen) {
       setError(null);
       setLoading(false);
+      setCancelling(false);
+      activeOpIdRef.current = null;
       return;
     }
 
@@ -92,14 +106,28 @@ export const PullModal: React.FC<PullModalProps> = ({
 
   const handlePull = async () => {
     if (!selectedRemote || !selectedBranch) return;
+    const opId = createOperationId("pull");
+    activeOpIdRef.current = opId;
     setLoading(true);
+    setCancelling(false);
     setError(null);
 
     try {
-      const output = await pullChanges(repoPath, selectedRemote, selectedBranch, rebase);
+      const output = await pullChanges(
+        repoPath,
+        selectedRemote,
+        selectedBranch,
+        rebase,
+        opId,
+      );
       onSuccess(output);
       onClose();
     } catch (err: unknown) {
+      if (isOperationCancelledError(err)) {
+        onCancelled?.();
+        onClose();
+        return;
+      }
       const msg = typeof err === "string" ? err : String(err);
       const mergingNow = await isMerging(repoPath).catch(() => false);
       if (
@@ -114,7 +142,20 @@ export const PullModal: React.FC<PullModalProps> = ({
       }
       setError(msg);
     } finally {
+      activeOpIdRef.current = null;
       setLoading(false);
+      setCancelling(false);
+    }
+  };
+
+  const handleCancelOperation = async () => {
+    const opId = activeOpIdRef.current;
+    if (!opId || cancelling) return;
+    setCancelling(true);
+    try {
+      await cancelGitOperation(opId);
+    } catch {
+      // ignore if already finished
     }
   };
 
@@ -217,11 +258,15 @@ export const PullModal: React.FC<PullModalProps> = ({
         <div className="flex items-center justify-end space-x-2 px-4 py-3 bg-[#242428] border-t border-zinc-700/80">
           <button
             type="button"
-            onClick={onClose}
-            disabled={loading}
-            className="px-3 py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition cursor-pointer font-medium"
+            onClick={loading ? handleCancelOperation : onClose}
+            disabled={cancelling}
+            className={`px-3 py-1.5 rounded transition cursor-pointer font-medium ${
+              loading
+                ? "bg-rose-700/80 hover:bg-rose-600 text-white disabled:opacity-50"
+                : "bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
+            }`}
           >
-            Cancel
+            {loading ? (cancelling ? "Cancelling..." : "Cancel Pull") : "Cancel"}
           </button>
           <button
             type="button"

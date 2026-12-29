@@ -15,8 +15,8 @@ importers:
         specifier: ^6.0.1
         version: 6.0.1
       '@fontsource/comic-mono':
-        specifier: ^6.0.0
-        version: 6.0.0
+        specifier: ^6.0.1
+        version: 6.0.1
       '@fontsource/ibm-plex-mono':
         specifier: ^6.0.1
         version: 6.0.1
@@ -75,8 +75,8 @@ packages:
   '@fontsource-variable/jetbrains-mono@6.0.1':
     resolution: {integrity: sha512-pEUszzkFWBr/FrxImOcZTdfCiTFD1iZZzgQUfz78UpTJdCBpvJvixxseHjzBzlwPRW31JtKlJ8xT7jCurnUqOg==}
 
-  '@fontsource/comic-mono@6.0.0':
-    resolution: {integrity: sha512-kGIgxIzMSXXOK2Zu76FoEicz7DmXTQiuvnIGgnRUeNRPVwEg/9Dmpzm9193lduVSoqNXdwWaM+bFQuHqOMdErQ==}
+  '@fontsource/comic-mono@6.0.1':
+    resolution: {integrity: sha512-24oyN3EoCzfh2+PTKsYsZq69CIt9qDnak/eivxZY0qjpJmc9aZT07WnVu2VLshYlVVyPkzt5te7OjUbk4bwItA==}
 
   '@fontsource/ibm-plex-mono@6.0.1':
     resolution: {integrity: sha512-toZqdB27XPNgxVFgI9Tb+plJW+bYpppIKFObbFZCG31Vf5RC3e5xvRK1n7vxTTVGf3Z7qfHvFmTZ/GaawWpY5w==}
@@ -755,7 +755,7 @@ snapshots:
 
   '@fontsource-variable/jetbrains-mono@6.0.1': {}
 
-  '@fontsource/comic-mono@6.0.0': {}
+  '@fontsource/comic-mono@6.0.1': {}
 
   '@fontsource/ibm-plex-mono@6.0.1': {}
 
