@@ -29,8 +29,8 @@
 - **Workflow Manager:** Configurable **GitHub Flow** and **Git Flow** support directly from the toolbar.
 - **Commit Message Hook Generator:** Built-in `prepare-commit-msg` hook editor with presets for **GitHub / GitLab**, **Jira**, and **Custom Scripts**, including live commit message previews.
 - **Multi-Repository Tabs:** Manage multiple repositories in reorderable drag-and-drop tabs, persistent recent repositories list, and unified **Add / Clone / Create** modal with repository validation.
-- **Repository Utilities:** Quick access to **Sources** (File Explorer), **Remote** (opens GitHub, GitLab, or Bitbucket in browser), **Terminal** (Git Bash / PowerShell / WSL on Windows, Terminal on macOS/Linux), and **Repository Settings** (remotes management, custom tab title, local `user.name`/`user.email`).
-- **Themes, Typography & Polish:** **Light**, **Dark**, and **System** theme modes, bundled **Inter** UI typography with selectable monospace fonts (**JetBrains Mono**, **Noto Mono**, **Roboto Mono**, **Comic Mono**, **Ubuntu Mono**, **IBM Plex Mono**) for diffs and scripts, automatic Git availability detection, and GitHub Releases update checker.
+- **Repository Utilities:** Quick access to **Sources** (File Explorer), **Remote** (opens GitHub, GitLab, or Bitbucket in browser), **Terminal** (launches your operating system's external terminal — Git Bash / PowerShell / WSL on Windows, Terminal on macOS/Linux — rather than an embedded shell), and **Repository Settings** (remotes management, custom tab title, local `user.name`/`user.email`).
+- **Themes, Typography & Settings:** **Light**, **Dark**, and **System** theme modes, bundled **Inter** UI typography with selectable monospace fonts (**JetBrains Mono**, **Noto Mono**, **Roboto Mono**, **Comic Mono**, **Ubuntu Mono**, **IBM Plex Mono**) for diffs and scripts, automatic Git availability detection, and configurable GitHub Releases update checks.
 
 ## Download
 
@@ -92,9 +92,17 @@ pnpm build:release
 - **Styling:** [Tailwind CSS v4](https://tailwindcss.com/)
 - **Bundler:** [Vite](https://vite.dev/)
 
+## Security & Privacy
+
+- **Local-first & zero telemetry:** CD Git does not collect analytics, usage metrics, or crash reports.
+- **Startup update check:** On launch, CD Git performs a single HTTPS request to `https://api.github.com/repos/formatocd/cd-git/releases/latest` to check for newer versions. You can disable this automatic check at any time in **Application Settings** (gear icon → **Updates & Privacy** → *Check for updates automatically on startup*), while keeping manual checks available in **About CD Git**.
+- **External system terminal:** Clicking **Terminal** opens your operating system's external terminal emulator rather than an embedded shell inside the app.
+- **Release integrity (SHA-256):** Release builds generate a `SHA256SUMS.txt` file with SHA-256 checksums for every installer/package so you can verify download integrity before installing.
+- **Vulnerability reporting:** See [SECURITY.md](SECURITY.md) for our responsible disclosure policy and security practices.
+
 ## License
 
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details. Third-party open-source dependencies (Rust crates, frontend packages, and bundled fonts) remain licensed under their respective licenses.
 
 ## Author
 
