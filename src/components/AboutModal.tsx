@@ -34,7 +34,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({
   updateInfo,
   onUpdateFound,
 }) => {
-  const [version, setVersion] = useState<string>(packageJson.version || "1.1.1");
+  const [version, setVersion] = useState<string>(packageJson.version || "1.2.0");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateCheckStatus, setUpdateCheckStatus] = useState<
     "idle" | "up_to_date" | "available" | "error"

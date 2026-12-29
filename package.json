@@ -1,7 +1,7 @@
 {
   "name": "cd-git",
   "private": true,
-  "version": "1.1.1",
+  "version": "1.2.0",
   "license": "MIT",
   "homepage": "https://formatocd.es/cd-git/",
   "type": "module",
@@ -18,7 +18,7 @@
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.1",
     "@fontsource-variable/jetbrains-mono": "^6.0.1",
-    "@fontsource/comic-mono": "^6.0.0",
+    "@fontsource/comic-mono": "^6.0.1",
     "@fontsource/ibm-plex-mono": "^6.0.1",
     "@fontsource/noto-sans-mono": "^6.0.1",
     "@fontsource/roboto-mono": "^6.0.1",
