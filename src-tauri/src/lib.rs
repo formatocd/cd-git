@@ -3,8 +3,9 @@ mod graph;
 mod models;
 
 use models::{
-    AheadBehind, Branch, Commit, CommitHookStatus, CommitWithGraph, FileChange, MergeResult,
-    RemoteInfo, RepoIdentity, RepoSummary, StashEntry, TagInfo, WorkflowConfig, WorkingTreeStatus,
+    AheadBehind, Branch, Commit, CommitFilter, CommitHookStatus, CommitWithGraph, FileChange,
+    MergeResult, RemoteInfo, RepoIdentity, RepoSummary, StashEntry, TagInfo, WorkflowConfig,
+    WorkingTreeStatus,
 };
 
 async fn run_blocking<T, F>(f: F) -> Result<T, String>
@@ -42,8 +43,9 @@ async fn get_commits(
     path: String,
     limit: Option<usize>,
     order: Option<String>,
+    filter: Option<CommitFilter>,
 ) -> Result<Vec<Commit>, String> {
-    run_blocking(move || git::get_commits(&path, limit, order.as_deref())).await
+    run_blocking(move || git::get_commits(&path, limit, order.as_deref(), filter.as_ref())).await
 }
 
 #[tauri::command]
@@ -52,8 +54,12 @@ async fn get_commit_graph(
     limit: Option<usize>,
     order: Option<String>,
     compact: Option<bool>,
+    filter: Option<CommitFilter>,
 ) -> Result<Vec<CommitWithGraph>, String> {
-    run_blocking(move || git::get_commits_with_graph(&path, limit, order.as_deref(), compact)).await
+    run_blocking(move || {
+        git::get_commits_with_graph(&path, limit, order.as_deref(), compact, filter.as_ref())
+    })
+    .await
 }
 
 #[tauri::command]

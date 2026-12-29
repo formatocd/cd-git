@@ -41,6 +41,8 @@ import {
   MergeResult,
   RepoSummary,
   CommitWithGraph,
+  CommitFilter,
+  CommitFilterField,
   GraphOrder,
   GraphLanesMode,
   Branch,
@@ -114,6 +116,7 @@ import {
   Hash,
   Terminal,
   Settings,
+  Search,
   Info,
   ExternalLink,
 } from "./components/Icons";
@@ -297,12 +300,32 @@ function App() {
   const [scrollTargetHash, setScrollTargetHash] = useState<string | null>(null);
   const [jumpingTarget, setJumpingTarget] = useState<{ label: string; tagName?: string } | null>(null);
 
+  // History search & filter state
+  const [historyFilterQuery, setHistoryFilterQuery] = useState<string>("");
+  const [historyFilterField, setHistoryFilterField] = useState<CommitFilterField>("all");
+  const [isFilteringCommits, setIsFilteringCommits] = useState<boolean>(false);
+  const historyFilterRef = useRef<CommitFilter | null>(null);
+  const historyFilterReqIdRef = useRef<number>(0);
+  const historySearchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const getActiveCommitFilter = useCallback((): CommitFilter | null => {
+    const f = historyFilterRef.current;
+    return f && f.query.trim() ? f : null;
+  }, []);
+
   const reloadGraphOnly = async (nextOrder: GraphOrder, nextLanes: GraphLanesMode) => {
     const targetPath = activeRepoPathRef.current;
     if (!targetPath) return;
     try {
       const requestedLimit = commitLimitRef.current;
-      const repoCommits = await getCommitGraph(targetPath, requestedLimit, nextOrder, nextLanes === "compact");
+      const activeFilter = getActiveCommitFilter();
+      const repoCommits = await getCommitGraph(
+        targetPath,
+        requestedLimit,
+        nextOrder,
+        nextLanes === "compact",
+        activeFilter,
+      );
       if (
         activeRepoPathRef.current === targetPath &&
         graphOrderRef.current === nextOrder &&
@@ -807,6 +830,10 @@ function App() {
     try {
       commitLimitRef.current = INITIAL_COMMIT_LIMIT;
       setHasMoreCommits(true);
+      historyFilterReqIdRef.current += 1;
+      historyFilterRef.current = null;
+      setHistoryFilterQuery("");
+      setIsFilteringCommits(false);
       const repoSummary = await openRepository(path);
       const [repoBranches, repoCommits, repoRemotes, ab, repoStashes, repoTags] = await Promise.all([
         getBranches(path),
@@ -1335,10 +1362,17 @@ function App() {
     const promise = (async () => {
       try {
         const requestedLimit = commitLimitRef.current;
+        const activeFilter = getActiveCommitFilter();
         const [repoSummary, repoBranches, repoCommits, repoRemotes, ab, repoStashes, repoTags] = await Promise.all([
           openRepository(targetPath),
           getBranches(targetPath),
-          getCommitGraph(targetPath, requestedLimit, graphOrderRef.current, graphLanesRef.current === "compact"),
+          getCommitGraph(
+            targetPath,
+            requestedLimit,
+            graphOrderRef.current,
+            graphLanesRef.current === "compact",
+            activeFilter,
+          ),
           getRemotes(targetPath).catch(() => []),
           getAheadBehind(targetPath).catch(() => ({ ahead: 0, behind: 0 })),
           getStashes(targetPath).catch(() => []),
@@ -1707,6 +1741,93 @@ function App() {
     }
   }, [activeView, scrollTargetHash, commits]);
 
+  const applyHistoryFilter = useCallback(
+    async (query: string, field: CommitFilterField) => {
+      const targetPath = activeRepoPathRef.current;
+      const trimmed = query.trim();
+      const nextFilter: CommitFilter | null = trimmed ? { query: trimmed, field } : null;
+      historyFilterRef.current = nextFilter;
+
+      if (!targetPath) return;
+
+      const reqId = ++historyFilterReqIdRef.current;
+      setIsFilteringCommits(true);
+      try {
+        commitLimitRef.current = INITIAL_COMMIT_LIMIT;
+        const filteredCommits = await getCommitGraph(
+          targetPath,
+          INITIAL_COMMIT_LIMIT,
+          graphOrderRef.current,
+          graphLanesRef.current === "compact",
+          nextFilter,
+        );
+        if (
+          activeRepoPathRef.current !== targetPath ||
+          historyFilterReqIdRef.current !== reqId
+        ) {
+          return;
+        }
+        setCommits(filteredCommits);
+        const realCount = filteredCommits.filter((c) => c.hash !== "uncommitted").length;
+        setHasMoreCommits(realCount >= INITIAL_COMMIT_LIMIT);
+        setHistoryScrollTop(0);
+        if (historyScrollRef.current) {
+          historyScrollRef.current.scrollTop = 0;
+        }
+        setSelectedCommit((prev) => {
+          if (prev && filteredCommits.some((c) => c.hash === prev.hash)) {
+            return prev;
+          }
+          return filteredCommits.find((c) => c.hash !== "uncommitted") || null;
+        });
+      } catch (err) {
+        if (historyFilterReqIdRef.current === reqId) {
+          setError(String(err));
+        }
+      } finally {
+        if (historyFilterReqIdRef.current === reqId) {
+          setIsFilteringCommits(false);
+        }
+      }
+    },
+    [],
+  );
+
+  // Debounced commit history search
+  const isFirstFilterMountRef = useRef(true);
+  useEffect(() => {
+    if (isFirstFilterMountRef.current) {
+      isFirstFilterMountRef.current = false;
+      return;
+    }
+    if (!repoPath) return;
+    const timer = window.setTimeout(() => {
+      void applyHistoryFilter(historyFilterQuery, historyFilterField);
+    }, 220);
+    return () => window.clearTimeout(timer);
+  }, [historyFilterQuery, historyFilterField, repoPath, applyHistoryFilter]);
+
+  // Ctrl+F / Cmd+F focuses history search when viewing History
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
+        if (activeView === "history" && repoPath && historySearchInputRef.current) {
+          e.preventDefault();
+          historySearchInputRef.current.focus();
+          historySearchInputRef.current.select();
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeView, repoPath]);
+
+  const handleClearHistoryFilter = useCallback(() => {
+    setHistoryFilterQuery("");
+    historyFilterRef.current = null;
+    void applyHistoryFilter("", historyFilterField);
+  }, [applyHistoryFilter, historyFilterField]);
+
   const loadMoreCommits = useCallback(async () => {
     const targetPath = activeRepoPathRef.current;
     if (!targetPath || isLoadingMoreCommitsRef.current || !hasMoreCommits) return;
@@ -1719,6 +1840,7 @@ function App() {
         nextLimit,
         graphOrderRef.current,
         graphLanesRef.current === "compact",
+        getActiveCommitFilter(),
       );
       if (activeRepoPathRef.current !== targetPath) return;
       commitLimitRef.current = nextLimit;
@@ -1731,7 +1853,7 @@ function App() {
       isLoadingMoreCommitsRef.current = false;
       setIsLoadingMoreCommits(false);
     }
-  }, [hasMoreCommits]);
+  }, [hasMoreCommits, getActiveCommitFilter]);
 
   const handleHistoryScroll = useCallback(
     (e: React.UIEvent<HTMLDivElement>) => {
@@ -1752,6 +1874,14 @@ function App() {
     async (targetHash: string, label?: string, tagName?: string) => {
       if (!targetHash) return;
       setActiveView("history");
+
+      // Clear active history filter so target branch/tag commit is always reachable
+      if (historyFilterRef.current?.query.trim()) {
+        historyFilterReqIdRef.current += 1;
+        historyFilterRef.current = null;
+        setHistoryFilterQuery("");
+        setIsFilteringCommits(false);
+      }
 
       const findMatch = (list: CommitWithGraph[]) =>
         list.find(
@@ -3383,11 +3513,93 @@ function App() {
             )}
 
             {/* HISTORY GRAPH TOOLBAR */}
-            <div className="px-3 py-1 bg-[#18181b] border-b border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400 shrink-0">
-              <div className="flex items-center space-x-2.5 min-w-0">
+            <div className="px-3 py-1 bg-[#18181b] border-b border-zinc-800 flex items-center justify-between gap-2 text-[11px] text-zinc-400 shrink-0 flex-wrap">
+              <div className="flex items-center space-x-2 min-w-0 flex-1">
                 <span className="font-medium text-zinc-400 shrink-0">
                   History
                 </span>
+
+                {/* Search & Filter Bar */}
+                <div className="flex items-center bg-[#141416] border border-zinc-800 focus-within:border-sky-500/70 rounded overflow-hidden min-w-[240px] max-w-md flex-1">
+                  <select
+                    value={historyFilterField}
+                    onChange={(e) => setHistoryFilterField(e.target.value as CommitFilterField)}
+                    className="bg-[#1b1b1f] text-zinc-300 text-[11px] px-2 py-0.5 border-r border-zinc-800 focus:outline-hidden cursor-pointer shrink-0"
+                    title="Filter field"
+                  >
+                    <option value="all">All</option>
+                    <option value="message">Message</option>
+                    <option value="author">Author</option>
+                    <option value="hash">Hash</option>
+                    <option value="path">File Path</option>
+                  </select>
+                  <div className="relative flex items-center flex-1 min-w-0">
+                    <Search
+                      size={12}
+                      className="text-zinc-500 ml-2 shrink-0 pointer-events-none"
+                    />
+                    <input
+                      ref={historySearchInputRef}
+                      type="text"
+                      value={historyFilterQuery}
+                      onChange={(e) => setHistoryFilterQuery(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          void applyHistoryFilter(historyFilterQuery, historyFilterField);
+                        } else if (e.key === "Escape" && historyFilterQuery) {
+                          e.stopPropagation();
+                          handleClearHistoryFilter();
+                        }
+                      }}
+                      placeholder={
+                        historyFilterField === "message"
+                          ? "Filter by commit message..."
+                          : historyFilterField === "author"
+                          ? "Filter by author name or email..."
+                          : historyFilterField === "hash"
+                          ? "Filter by commit hash..."
+                          : historyFilterField === "path"
+                          ? "Filter by file path (e.g. src/App.tsx)..."
+                          : "Search commits (Ctrl+F)..."
+                      }
+                      className="w-full bg-transparent px-1.5 py-0.5 text-[11px] text-zinc-200 placeholder-zinc-500 focus:outline-hidden"
+                    />
+                    {isFilteringCommits && (
+                      <RefreshCw
+                        size={11}
+                        className="animate-spin text-sky-400 mr-1.5 shrink-0"
+                      />
+                    )}
+                    {historyFilterQuery && (
+                      <button
+                        type="button"
+                        onClick={handleClearHistoryFilter}
+                        className="p-0.5 mr-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition cursor-pointer shrink-0"
+                        title="Clear filter (Esc)"
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {historyFilterQuery.trim() && (
+                  <span className="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[10px] shrink-0">
+                    <span>
+                      {commits.length}
+                      {hasMoreCommits ? "+" : ""} match{commits.length === 1 && !hasMoreCommits ? "" : "es"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleClearHistoryFilter}
+                      className="hover:text-white cursor-pointer"
+                      title="Clear filter"
+                    >
+                      <X size={10} />
+                    </button>
+                  </span>
+                )}
+
                 {jumpingTarget && (
                   <span className="inline-flex items-center space-x-1.5 px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 text-[10px] truncate">
                     <RefreshCw size={11} className="animate-spin shrink-0" />
@@ -3523,6 +3735,47 @@ function App() {
                 <tbody className="font-normal">
                   {(() => {
                     const totalRows = commits.length;
+                    if (totalRows === 0) {
+                      const hasFilter = Boolean(historyFilterQuery.trim());
+                      return (
+                        <tr>
+                          <td
+                            colSpan={historyColumns.length}
+                            className="py-12 px-4 text-center text-zinc-500"
+                          >
+                            {isFilteringCommits ? (
+                              <div className="inline-flex items-center space-x-2 text-xs text-zinc-400">
+                                <RefreshCw size={14} className="animate-spin text-sky-400" />
+                                <span>Searching commit history...</span>
+                              </div>
+                            ) : hasFilter ? (
+                              <div className="flex flex-col items-center space-y-2">
+                                <Search size={20} className="text-zinc-600" />
+                                <div className="text-xs font-medium text-zinc-300">
+                                  No commits match your filter
+                                </div>
+                                <div className="text-[11px] text-zinc-500">
+                                  No results for{" "}
+                                  <span className="text-zinc-300 font-mono">
+                                    &quot;{historyFilterQuery.trim()}&quot;
+                                  </span>{" "}
+                                  in <span className="text-zinc-300">{historyFilterField}</span>.
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={handleClearHistoryFilter}
+                                  className="mt-1 px-3 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-[11px] font-medium transition cursor-pointer"
+                                >
+                                  Clear Filter
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-xs">No commits in this repository yet.</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    }
                     const startIndex = Math.max(
                       0,
                       Math.floor(historyScrollTop / HISTORY_ROW_HEIGHT) - HISTORY_OVERSCAN,
