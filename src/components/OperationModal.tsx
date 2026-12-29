@@ -6,6 +6,8 @@ export interface OperationModalState {
   title: string;
   message: string;
   output?: string;
+  onCancel?: () => void;
+  cancelling?: boolean;
 }
 
 interface OperationModalProps {
@@ -88,7 +90,19 @@ export const OperationModal: React.FC<OperationModalProps> = ({
           )}
         </div>
 
-        {/* Footer (only when completed with important output) */}
+        {/* Footer */}
+        {isRunning && state.onCancel && (
+          <div className="flex items-center justify-end px-4 py-2.5 bg-[#1b2026] border-t border-zinc-800">
+            <button
+              type="button"
+              onClick={state.onCancel}
+              disabled={state.cancelling}
+              className="px-3.5 py-1.5 rounded bg-rose-700/80 hover:bg-rose-600 disabled:opacity-50 text-white font-semibold text-xs transition cursor-pointer shadow"
+            >
+              {state.cancelling ? "Cancelling..." : "Cancel Operation"}
+            </button>
+          </div>
+        )}
         {!isRunning && (
           <div className="flex items-center justify-end px-4 py-2.5 bg-[#1c2220] border-t border-zinc-800">
             <button

@@ -286,12 +286,33 @@ export async function getAheadBehind(path: string): Promise<AheadBehind> {
   return invoke<AheadBehind>("get_ahead_behind", { path });
 }
 
+export const OPERATION_CANCELLED_MESSAGE = "Operation cancelled by user.";
+
+export function isOperationCancelledError(err: unknown): boolean {
+  const msg = typeof err === "string" ? err : String(err);
+  return msg.includes(OPERATION_CANCELLED_MESSAGE);
+}
+
+export function createOperationId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export async function cancelGitOperation(opId: string): Promise<boolean> {
+  return invoke<boolean>("cancel_git_operation", { opId });
+}
+
 export async function fetchRemote(
   path: string,
   remote?: string,
   prune: boolean = true,
+  opId?: string,
 ): Promise<string> {
-  return invoke<string>("fetch_remote", { path, remote: remote || null, prune });
+  return invoke<string>("fetch_remote", {
+    path,
+    remote: remote || null,
+    prune,
+    opId: opId || null,
+  });
 }
 
 export async function pullChanges(
@@ -299,8 +320,15 @@ export async function pullChanges(
   remote: string,
   branch: string,
   rebase: boolean = false,
+  opId?: string,
 ): Promise<string> {
-  return invoke<string>("pull_changes", { path, remote, branch, rebase });
+  return invoke<string>("pull_changes", {
+    path,
+    remote,
+    branch,
+    rebase,
+    opId: opId || null,
+  });
 }
 
 export async function pushChanges(
@@ -309,6 +337,7 @@ export async function pushChanges(
   branch: string,
   forceWithLease: boolean = false,
   setUpstream: boolean = false,
+  opId?: string,
 ): Promise<string> {
   return invoke<string>("push_changes", {
     path,
@@ -316,6 +345,7 @@ export async function pushChanges(
     branch,
     forceWithLease,
     setUpstream,
+    opId: opId || null,
   });
 }
 

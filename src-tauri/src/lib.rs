@@ -183,8 +183,9 @@ async fn fetch_remote(
     path: String,
     remote: Option<String>,
     prune: bool,
+    op_id: Option<String>,
 ) -> Result<String, String> {
-    run_blocking(move || git::fetch_remote(&path, remote.as_deref(), prune)).await
+    run_blocking(move || git::fetch_remote(&path, remote.as_deref(), prune, op_id.as_deref())).await
 }
 
 #[tauri::command]
@@ -193,8 +194,9 @@ async fn pull_changes(
     remote: String,
     branch: String,
     rebase: bool,
+    op_id: Option<String>,
 ) -> Result<String, String> {
-    run_blocking(move || git::pull_changes(&path, &remote, &branch, rebase)).await
+    run_blocking(move || git::pull_changes(&path, &remote, &branch, rebase, op_id.as_deref())).await
 }
 
 #[tauri::command]
@@ -204,11 +206,24 @@ async fn push_changes(
     branch: String,
     force_with_lease: bool,
     set_upstream: bool,
+    op_id: Option<String>,
 ) -> Result<String, String> {
     run_blocking(move || {
-        git::push_changes(&path, &remote, &branch, force_with_lease, set_upstream)
+        git::push_changes(
+            &path,
+            &remote,
+            &branch,
+            force_with_lease,
+            set_upstream,
+            op_id.as_deref(),
+        )
     })
     .await
+}
+
+#[tauri::command]
+async fn cancel_git_operation(op_id: String) -> Result<bool, String> {
+    run_blocking(move || git::cancel_git_operation(&op_id)).await
 }
 
 #[tauri::command]
@@ -608,6 +623,7 @@ pub fn run() {
             fetch_remote,
             pull_changes,
             push_changes,
+            cancel_git_operation,
             add_remote,
             remove_remote,
             update_remote_url,

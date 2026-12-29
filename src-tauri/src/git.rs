@@ -1,7 +1,12 @@
+use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
+use std::sync::{
+    Arc, Mutex, OnceLock,
+    atomic::{AtomicBool, Ordering},
+};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
@@ -16,6 +21,110 @@ use crate::models::{
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 #[cfg(windows)]
 const CREATE_NEW_CONSOLE: u32 = 0x00000010;
+
+pub const OPERATION_CANCELLED_MSG: &str = "Operation cancelled by user.";
+
+struct ActiveOperation {
+    pid: u32,
+    cancelled: Arc<AtomicBool>,
+}
+
+fn active_operations() -> &'static Mutex<HashMap<String, ActiveOperation>> {
+    static OPS: OnceLock<Mutex<HashMap<String, ActiveOperation>>> = OnceLock::new();
+    OPS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn terminate_process_tree(pid: u32) {
+    #[cfg(windows)]
+    {
+        let mut kill_cmd = Command::new("taskkill");
+        kill_cmd.args(["/PID", &pid.to_string(), "/T", "/F"]);
+        kill_cmd.creation_flags(CREATE_NO_WINDOW);
+        let _ = kill_cmd.output();
+    }
+
+    #[cfg(unix)]
+    {
+        let _ = Command::new("kill")
+            .args(["-TERM", &pid.to_string()])
+            .output();
+    }
+}
+
+pub fn cancel_git_operation(op_id: &str) -> Result<bool, String> {
+    let key = op_id.trim();
+    if key.is_empty() {
+        return Ok(false);
+    }
+
+    let pid_to_kill = {
+        let map = active_operations()
+            .lock()
+            .map_err(|_| "Failed to access active operations registry.".to_string())?;
+        if let Some(op) = map.get(key) {
+            op.cancelled.store(true, Ordering::SeqCst);
+            Some(op.pid)
+        } else {
+            None
+        }
+    };
+
+    if let Some(pid) = pid_to_kill {
+        terminate_process_tree(pid);
+        Ok(true)
+    } else {
+        Ok(false)
+    }
+}
+
+fn run_cancellable_git(
+    mut cmd: Command,
+    op_id: Option<&str>,
+    action_label: &str,
+) -> Result<Output, String> {
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    let child = cmd
+        .spawn()
+        .map_err(|e| format!("Failed to execute {}: {}", action_label, e))?;
+
+    let tracked_id = op_id.map(|s| s.trim()).filter(|s| !s.is_empty());
+    let cancelled_flag = if let Some(id) = tracked_id {
+        let flag = Arc::new(AtomicBool::new(false));
+        if let Ok(mut map) = active_operations().lock() {
+            map.insert(
+                id.to_string(),
+                ActiveOperation {
+                    pid: child.id(),
+                    cancelled: Arc::clone(&flag),
+                },
+            );
+        }
+        Some((id.to_string(), flag))
+    } else {
+        None
+    };
+
+    let output_res = child
+        .wait_with_output()
+        .map_err(|e| format!("Failed while waiting for {}: {}", action_label, e));
+
+    if let Some((id, flag)) = cancelled_flag {
+        if let Ok(mut map) = active_operations().lock() {
+            map.remove(&id);
+        }
+        if flag.load(Ordering::SeqCst) {
+            let already_succeeded = matches!(&output_res, Ok(out) if out.status.success());
+            if !already_succeeded {
+                return Err(OPERATION_CANCELLED_MSG.to_string());
+            }
+        }
+    }
+
+    output_res
+}
 
 fn create_git_command(repo_path: &str) -> Command {
     let mut cmd = Command::new("git");
@@ -1117,7 +1226,12 @@ pub fn get_ahead_behind(repo_path: &str) -> Result<AheadBehind, String> {
     Ok(AheadBehind { ahead: 0, behind: 0 })
 }
 
-pub fn fetch_remote(repo_path: &str, remote: Option<&str>, prune: bool) -> Result<String, String> {
+pub fn fetch_remote(
+    repo_path: &str,
+    remote: Option<&str>,
+    prune: bool,
+    op_id: Option<&str>,
+) -> Result<String, String> {
     if !is_git_repo(repo_path) {
         return Err(format!("'{}' is not a Git repository", repo_path));
     }
@@ -1139,7 +1253,7 @@ pub fn fetch_remote(repo_path: &str, remote: Option<&str>, prune: bool) -> Resul
         }
     }
 
-    let output = cmd.output().map_err(|e| format!("Failed to execute fetch: {}", e))?;
+    let output = run_cancellable_git(cmd, op_id, "fetch")?;
     if !output.status.success() {
         let err = String::from_utf8_lossy(&output.stderr);
         return Err(if err.trim().is_empty() {
@@ -1160,6 +1274,7 @@ pub fn pull_changes(
     remote: &str,
     branch: &str,
     rebase: bool,
+    op_id: Option<&str>,
 ) -> Result<String, String> {
     if !is_git_repo(repo_path) {
         return Err(format!("'{}' is not a Git repository", repo_path));
@@ -1180,7 +1295,7 @@ pub fn pull_changes(
         cmd.arg(validate_git_arg(branch, "Branch name")?);
     }
 
-    let output = cmd.output().map_err(|e| format!("Failed to execute pull: {}", e))?;
+    let output = run_cancellable_git(cmd, op_id, "pull")?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     let combined = match (stdout.trim().is_empty(), stderr.trim().is_empty()) {
@@ -1207,6 +1322,7 @@ pub fn push_changes(
     branch: &str,
     force_with_lease: bool,
     set_upstream: bool,
+    op_id: Option<&str>,
 ) -> Result<String, String> {
     if !is_git_repo(repo_path) {
         return Err(format!("'{}' is not a Git repository", repo_path));
@@ -1231,7 +1347,7 @@ pub fn push_changes(
         cmd.arg(validate_git_arg(branch, "Branch name")?);
     }
 
-    let output = cmd.output().map_err(|e| format!("Failed to execute push: {}", e))?;
+    let output = run_cancellable_git(cmd, op_id, "push")?;
     if !output.status.success() {
         let err = String::from_utf8_lossy(&output.stderr);
         let out = String::from_utf8_lossy(&output.stdout);

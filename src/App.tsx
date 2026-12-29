@@ -11,12 +11,17 @@ import {
   getRemotes,
   getAheadBehind,
   fetchRemote,
+  cancelGitOperation,
+  createOperationId,
+  isOperationCancelledError,
   checkoutBranch,
+  checkoutRemoteBranch,
   deleteBranch,
   deleteRemoteBranch,
   abortMerge,
   discardAllChanges,
   getStashes,
+  stashSave,
   stashApply,
   stashPop,
   stashDrop,
@@ -64,7 +69,10 @@ import { CreateBranchModal } from "./components/CreateBranchModal";
 import { CheckoutRemoteModal } from "./components/CheckoutRemoteModal";
 import { MergeModal } from "./components/MergeModal";
 import { ErrorModal } from "./components/ErrorModal";
-import { ConfirmCheckoutModal } from "./components/ConfirmCheckoutModal";
+import {
+  ConfirmCheckoutModal,
+  CheckoutChangesStrategy,
+} from "./components/ConfirmCheckoutModal";
 import { StashModal } from "./components/StashModal";
 import { StashList } from "./components/StashList";
 import { CreateTagModal } from "./components/CreateTagModal";
@@ -712,7 +720,23 @@ function App() {
   const [mergeSourceBranch, setMergeSourceBranch] = useState<string | null>(null);
   const [isAbortingMerge, setIsAbortingMerge] = useState(false);
   const [checkoutRemoteTarget, setCheckoutRemoteTarget] = useState<Branch | null>(null);
-  const [confirmCheckoutTarget, setConfirmCheckoutTarget] = useState<Branch | null>(null);
+  const [confirmCheckoutTarget, setConfirmCheckoutTarget] = useState<
+    | {
+        kind: "local";
+        branchName: string;
+        conflictDetected: boolean;
+        conflictDetails?: string;
+      }
+    | {
+        kind: "remote";
+        localBranch: string;
+        remoteBranch: string;
+        track: boolean;
+        conflictDetected: boolean;
+        conflictDetails?: string;
+      }
+    | null
+  >(null);
   const [errorModal, setErrorModal] = useState<{ title: string; message: string } | null>(null);
   const [operationModal, setOperationModal] = useState<OperationModalState | null>(null);
 
@@ -2114,20 +2138,43 @@ function App() {
 
   const handleFetch = async () => {
     if (!repoPath || isFetching) return;
+    const opId = createOperationId("fetch");
     setIsFetching(true);
     setFetchToast(null);
 
+    const handleCancelFetch = () => {
+      setOperationModal((prev) =>
+        prev && prev.status === "running" ? { ...prev, cancelling: true } : prev,
+      );
+      void cancelGitOperation(opId).catch(() => {});
+    };
+
+    setOperationModal({
+      status: "running",
+      title: "Fetch Remotes",
+      message: "Fetching branches and tags from all remotes...",
+      onCancel: handleCancelFetch,
+      cancelling: false,
+    });
+
     try {
-      await runOperation({
-        title: "Fetch Remotes",
-        runningMessage: "Fetching branches and tags from all remotes...",
-        errorTitle: "Fetch Error",
-        showResultModal: true,
-        successTitle: "Fetch Completed",
-        getSuccessMessage: () => "Fetch completed successfully.",
-        getOutput: (out) => out,
-        action: () => fetchRemote(repoPath),
+      const output = await fetchRemote(repoPath, undefined, true, opId);
+      await refreshAll(true);
+      setOperationModal({
+        status: "success",
+        title: "Fetch Completed",
+        message: "Fetch completed successfully.",
+        output,
       });
+    } catch (err: unknown) {
+      await refreshAll(true);
+      setOperationModal(null);
+      if (isOperationCancelledError(err)) {
+        showToast("Fetch cancelled.", "success");
+      } else {
+        const msg = typeof err === "string" ? err : String(err);
+        showError("Fetch Error", msg);
+      }
     } finally {
       setIsFetching(false);
     }
@@ -2136,9 +2183,13 @@ function App() {
   const handleCheckoutLocalBranch = async (branch: Branch) => {
     if (branch.is_current || !repoPath) return;
 
-    // If repo has uncommitted changes or an unresolved merge, prompt confirmation modal!
+    // If repo has uncommitted changes or an unresolved merge, prompt guided confirmation modal!
     if (summary && (!summary.is_clean || summary.is_merging)) {
-      setConfirmCheckoutTarget(branch);
+      setConfirmCheckoutTarget({
+        kind: "local",
+        branchName: branch.name,
+        conflictDetected: false,
+      });
       return;
     }
 
@@ -2156,38 +2207,100 @@ function App() {
       await refreshAll(true);
       setOperationModal(null);
       const msg = typeof err === "string" ? err : String(err);
+      const lower = msg.toLowerCase();
       if (
-        msg.toLowerCase().includes("overwritten by checkout") ||
-        msg.toLowerCase().includes("local changes") ||
-        msg.toLowerCase().includes("uncommitted")
+        lower.includes("overwritten by checkout") ||
+        lower.includes("local changes") ||
+        lower.includes("uncommitted") ||
+        lower.includes("would be overwritten")
       ) {
-        setConfirmCheckoutTarget(branch);
+        setConfirmCheckoutTarget({
+          kind: "local",
+          branchName: branch.name,
+          conflictDetected: true,
+          conflictDetails: msg,
+        });
       } else {
         showError("Checkout Branch Error", msg);
       }
     }
   };
 
-  const handleConfirmCheckout = async (discardChanges: boolean) => {
+  const handleConfirmCheckout = async (
+    strategy: CheckoutChangesStrategy,
+    includeUntracked: boolean,
+  ) => {
     if (!confirmCheckoutTarget || !repoPath) return;
-    const targetBranchName = confirmCheckoutTarget.name;
+    const target = confirmCheckoutTarget;
+    const targetBranchName =
+      target.kind === "local" ? target.branchName : target.localBranch;
     setConfirmCheckoutTarget(null);
 
-    await runOperation({
-      title: "Switch Branch",
-      runningMessage: discardChanges
+    const runningMessage =
+      strategy === "stash"
+        ? `Stashing uncommitted changes and switching to '${targetBranchName}'...`
+        : strategy === "discard"
         ? `Discarding uncommitted changes and switching to '${targetBranchName}'...`
-        : `Switching to branch '${targetBranchName}'...`,
-      errorTitle: "Checkout Branch Error",
-      showResultModal: false,
-      getSuccessMessage: () => `Switched to branch '${targetBranchName}'.`,
-      action: async () => {
-        if (discardChanges) {
-          await discardAllChanges(repoPath);
-        }
-        await checkoutBranch(repoPath, targetBranchName);
-      },
+        : `Switching to branch '${targetBranchName}'...`;
+
+    setOperationModal({
+      status: "running",
+      title: "Switch Branch",
+      message: runningMessage,
     });
+
+    try {
+      if (strategy === "stash") {
+        await stashSave(
+          repoPath,
+          `Auto-stash before switching to ${targetBranchName}`,
+          includeUntracked,
+          false,
+        );
+      } else if (strategy === "discard") {
+        await discardAllChanges(repoPath);
+      }
+
+      if (target.kind === "local") {
+        await checkoutBranch(repoPath, target.branchName);
+      } else {
+        await checkoutRemoteBranch(
+          repoPath,
+          target.localBranch,
+          target.remoteBranch,
+          target.track,
+        );
+      }
+
+      await refreshAll(true);
+      setOperationModal(null);
+      showToast(
+        strategy === "stash"
+          ? `Stashed local changes and switched to '${targetBranchName}'.`
+          : `Switched to branch '${targetBranchName}'.`,
+        "success",
+      );
+    } catch (err: unknown) {
+      await refreshAll(true);
+      setOperationModal(null);
+      const msg = typeof err === "string" ? err : String(err);
+      const lower = msg.toLowerCase();
+      if (
+        strategy === "keep" &&
+        (lower.includes("overwritten by checkout") ||
+          lower.includes("local changes") ||
+          lower.includes("uncommitted") ||
+          lower.includes("would be overwritten"))
+      ) {
+        setConfirmCheckoutTarget({
+          ...target,
+          conflictDetected: true,
+          conflictDetails: msg,
+        });
+      } else {
+        showError("Checkout Branch Error", msg);
+      }
+    }
   };
 
   const handleCheckoutRemoteBranch = (branch: Branch) => {
@@ -4115,6 +4228,10 @@ function App() {
             output,
           });
         }}
+        onCancelled={() => {
+          refreshAll(true);
+          showToast("Pull cancelled.", "success");
+        }}
       />
 
       {/* PUSH MODAL */}
@@ -4134,6 +4251,10 @@ function App() {
             message: "Changes pushed to remote successfully.",
             output,
           });
+        }}
+        onCancelled={() => {
+          refreshAll(true);
+          showToast("Push cancelled.", "success");
         }}
       />
 
@@ -4180,6 +4301,16 @@ function App() {
           onSuccess={() => {
             refreshAll();
           }}
+          onLocalChangesConflict={(localBranch, remoteBranch, track, errorDetails) => {
+            setConfirmCheckoutTarget({
+              kind: "remote",
+              localBranch,
+              remoteBranch,
+              track,
+              conflictDetected: true,
+              conflictDetails: errorDetails,
+            });
+          }}
         />
       )}
 
@@ -4203,7 +4334,13 @@ function App() {
         <ConfirmCheckoutModal
           isOpen={!!confirmCheckoutTarget}
           onClose={() => setConfirmCheckoutTarget(null)}
-          targetBranchName={confirmCheckoutTarget.name}
+          targetBranchName={
+            confirmCheckoutTarget.kind === "local"
+              ? confirmCheckoutTarget.branchName
+              : confirmCheckoutTarget.localBranch
+          }
+          conflictDetected={confirmCheckoutTarget.conflictDetected}
+          conflictDetails={confirmCheckoutTarget.conflictDetails}
           onConfirm={handleConfirmCheckout}
         />
       )}
