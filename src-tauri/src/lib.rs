@@ -1,6 +1,7 @@
 mod git;
 mod graph;
 mod models;
+mod patch;
 
 use models::{
     AheadBehind, Branch, Commit, CommitFilter, CommitHookStatus, CommitWithGraph, FileChange,
@@ -408,6 +409,27 @@ async fn apply_hunk_patch(
 }
 
 #[tauri::command]
+async fn apply_partial_hunk_patch(
+    path: String,
+    hunk_patch: String,
+    selected_indices: Vec<usize>,
+    mode: String,
+) -> Result<(), String> {
+    run_blocking(move || {
+        let parsed_mode = patch::PartialPatchMode::parse(&mode)?;
+        let partial_patch =
+            patch::build_partial_hunk_patch(&hunk_patch, &selected_indices, parsed_mode)?;
+        git::apply_hunk_patch(
+            &path,
+            &partial_patch,
+            parsed_mode.is_cached(),
+            parsed_mode.is_reverse(),
+        )
+    })
+    .await
+}
+
+#[tauri::command]
 async fn resolve_conflict(
     path: String,
     file_path: String,
@@ -604,6 +626,7 @@ pub fn run() {
             revert_commit,
             reset_to_commit,
             apply_hunk_patch,
+            apply_partial_hunk_patch,
             resolve_conflict,
             get_workflow_config,
             init_workflow,

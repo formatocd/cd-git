@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState, useEffect, useCallback } from "react";
 
 interface DiffViewerProps {
   diffText: string | null;
@@ -7,6 +7,9 @@ interface DiffViewerProps {
   onStageHunk?: (hunkPatch: string) => void;
   onUnstageHunk?: (hunkPatch: string) => void;
   onDiscardHunk?: (hunkPatch: string) => void;
+  onStageLines?: (hunkPatch: string, selectedIndices: number[]) => void;
+  onUnstageLines?: (hunkPatch: string, selectedIndices: number[]) => void;
+  onDiscardLines?: (hunkPatch: string, selectedIndices: number[]) => void;
   hunkActionBusy?: boolean;
 }
 
@@ -16,6 +19,8 @@ interface ParsedLine {
   newLine: number | null;
   content: string;
   lineLabel?: string;
+  hunkId?: number;
+  hunkBodyIndex?: number;
   hunkPatch?: string;
 }
 
@@ -31,7 +36,10 @@ function parseDiff(rawDiff: string): ParsedLine[] {
 
   const headerLines: string[] = [];
   let currentChunkIndex: number | null = null;
+  let currentHunkId: number | null = null;
+  let nextHunkId = 0;
   let currentHunkLines: string[] = [];
+  let currentBodyIndex = 0;
 
   const finalizeCurrentHunk = () => {
     if (
@@ -43,7 +51,9 @@ function parseDiff(rawDiff: string): ParsedLine[] {
         [...headerLines, ...currentHunkLines].join("\n") + "\n";
     }
     currentChunkIndex = null;
+    currentHunkId = null;
     currentHunkLines = [];
+    currentBodyIndex = 0;
   };
 
   const standardHunkRegex = /^@@\s+-(\d+)(?:,(\d+))?\s+\+(\d+)(?:,(\d+))?\s+@@(.*)/;
@@ -79,7 +89,9 @@ function parseDiff(rawDiff: string): ParsedLine[] {
       const lineLabel = `Lines ${startLine} - ${endLine}`;
 
       currentChunkIndex = result.length;
+      currentHunkId = nextHunkId++;
       currentHunkLines = [line];
+      currentBodyIndex = 0;
 
       result.push({
         type: "chunk",
@@ -87,6 +99,7 @@ function parseDiff(rawDiff: string): ParsedLine[] {
         newLine: newStart,
         content: line,
         lineLabel,
+        hunkId: currentHunkId,
       });
       continue;
     }
@@ -113,6 +126,7 @@ function parseDiff(rawDiff: string): ParsedLine[] {
       continue;
     }
 
+    const bodyIndex = currentChunkIndex !== null ? currentBodyIndex++ : undefined;
     if (currentChunkIndex !== null) {
       currentHunkLines.push(line);
     }
@@ -123,6 +137,8 @@ function parseDiff(rawDiff: string): ParsedLine[] {
         oldLine: curOldLine++,
         newLine: curNewLine++,
         content: line.slice(1),
+        hunkId: currentHunkId ?? undefined,
+        hunkBodyIndex: bodyIndex,
       });
     } else if (line.startsWith("++") || line.startsWith("+")) {
       result.push({
@@ -130,6 +146,8 @@ function parseDiff(rawDiff: string): ParsedLine[] {
         oldLine: null,
         newLine: curNewLine++,
         content: line.startsWith("++") ? line.slice(2) : line.slice(1),
+        hunkId: currentHunkId ?? undefined,
+        hunkBodyIndex: bodyIndex,
       });
     } else if (line.startsWith("--") || line.startsWith("-")) {
       result.push({
@@ -137,6 +155,8 @@ function parseDiff(rawDiff: string): ParsedLine[] {
         oldLine: curOldLine++,
         newLine: null,
         content: line.startsWith("--") ? line.slice(2) : line.slice(1),
+        hunkId: currentHunkId ?? undefined,
+        hunkBodyIndex: bodyIndex,
       });
     } else if (line.startsWith("\\")) {
       result.push({
@@ -144,6 +164,8 @@ function parseDiff(rawDiff: string): ParsedLine[] {
         oldLine: null,
         newLine: null,
         content: line,
+        hunkId: currentHunkId ?? undefined,
+        hunkBodyIndex: bodyIndex,
       });
     } else {
       // Context line
@@ -158,6 +180,8 @@ function parseDiff(rawDiff: string): ParsedLine[] {
         oldLine: curOldLine++,
         newLine: curNewLine++,
         content,
+        hunkId: currentHunkId ?? undefined,
+        hunkBodyIndex: bodyIndex,
       });
     }
   }
@@ -173,12 +197,126 @@ export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({
   onStageHunk,
   onUnstageHunk,
   onDiscardHunk,
+  onStageLines,
+  onUnstageLines,
+  onDiscardLines,
   hunkActionBusy = false,
 }) => {
   const parsedLines = useMemo(() => {
     if (!diffText) return [];
     return parseDiff(diffText);
   }, [diffText]);
+
+  const canSelectLines = Boolean(onStageLines || onUnstageLines || onDiscardLines);
+
+  // Map hunkId -> list of selectable body indices (only '+' and '-' lines in valid hunks)
+  const hunkSelectableIndices = useMemo(() => {
+    const validHunks = new Set<number>();
+    for (const l of parsedLines) {
+      if (l.type === "chunk" && l.hunkId !== undefined && l.hunkPatch) {
+        validHunks.add(l.hunkId);
+      }
+    }
+    const map = new Map<number, number[]>();
+    for (const l of parsedLines) {
+      if (
+        (l.type === "add" || l.type === "delete") &&
+        l.hunkId !== undefined &&
+        l.hunkBodyIndex !== undefined &&
+        validHunks.has(l.hunkId)
+      ) {
+        const list = map.get(l.hunkId) ?? [];
+        list.push(l.hunkBodyIndex);
+        map.set(l.hunkId, list);
+      }
+    }
+    return map;
+  }, [parsedLines]);
+
+  const [selectedHunkId, setSelectedHunkId] = useState<number | null>(null);
+  const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
+  const [lastClickedIndex, setLastClickedIndex] = useState<number | null>(null);
+
+  // Clear selection whenever diff or file changes
+  useEffect(() => {
+    setSelectedHunkId(null);
+    setSelectedIndices(new Set());
+    setLastClickedIndex(null);
+  }, [diffText, filePath]);
+
+  const clearSelection = useCallback(() => {
+    setSelectedHunkId(null);
+    setSelectedIndices(new Set());
+    setLastClickedIndex(null);
+  }, []);
+
+  const handleLineClick = useCallback(
+    (e: React.MouseEvent, hunkId: number, bodyIndex: number) => {
+      if (!canSelectLines || hunkActionBusy) return;
+
+      // Ignore if the user was dragging to copy code text
+      const textSel = window.getSelection()?.toString();
+      if (textSel && textSel.length > 0 && !e.shiftKey) return;
+
+      if (e.shiftKey) {
+        e.preventDefault();
+      }
+
+      if (selectedHunkId !== hunkId) {
+        setSelectedHunkId(hunkId);
+        setSelectedIndices(new Set([bodyIndex]));
+        setLastClickedIndex(bodyIndex);
+        return;
+      }
+
+      if (e.shiftKey && lastClickedIndex !== null) {
+        const minIdx = Math.min(lastClickedIndex, bodyIndex);
+        const maxIdx = Math.max(lastClickedIndex, bodyIndex);
+        const selectableInHunk = hunkSelectableIndices.get(hunkId) ?? [];
+        const rangeSet = new Set(selectedIndices);
+        for (const idx of selectableInHunk) {
+          if (idx >= minIdx && idx <= maxIdx) {
+            rangeSet.add(idx);
+          }
+        }
+        setSelectedIndices(rangeSet);
+        return;
+      }
+
+      if (e.ctrlKey || e.metaKey) {
+        const next = new Set(selectedIndices);
+        if (next.has(bodyIndex)) {
+          next.delete(bodyIndex);
+        } else {
+          next.add(bodyIndex);
+        }
+        if (next.size === 0) {
+          clearSelection();
+        } else {
+          setSelectedIndices(next);
+          setLastClickedIndex(bodyIndex);
+        }
+        return;
+      }
+
+      // Plain click: toggle off if it's the only selected line, otherwise select just this line
+      if (selectedIndices.size === 1 && selectedIndices.has(bodyIndex)) {
+        clearSelection();
+      } else {
+        setSelectedIndices(new Set([bodyIndex]));
+        setLastClickedIndex(bodyIndex);
+      }
+    },
+    [
+      canSelectLines,
+      hunkActionBusy,
+      selectedHunkId,
+      lastClickedIndex,
+      hunkSelectableIndices,
+      selectedIndices,
+      clearSelection,
+    ],
+  );
 
   if (loading) {
     return (
@@ -206,9 +344,16 @@ export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({
 
   return (
     <div className="h-full flex flex-col overflow-hidden bg-[#121214] text-[11px]">
-      <div className="flex items-center justify-between px-3 py-1 bg-[#18181b] border-b border-zinc-800 text-[11px] text-zinc-400 shrink-0">
+      <div className="flex items-center justify-between px-3 py-1 bg-[#18181b] border-b border-zinc-800 text-[11px] text-zinc-400 shrink-0 gap-2">
         <span className="font-medium text-zinc-200 truncate">{filePath}</span>
-        <span className="text-[10px] text-zinc-500">{parsedLines.length} lines</span>
+        <div className="flex items-center space-x-2 shrink-0">
+          {canSelectLines && (
+            <span className="text-[10px] text-zinc-500 hidden sm:inline">
+              Click / Shift+Click lines to select
+            </span>
+          )}
+          <span className="text-[10px] text-zinc-500">{parsedLines.length} lines</span>
+        </div>
       </div>
 
       <div
@@ -217,6 +362,14 @@ export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({
       >
         {parsedLines.map((line, idx) => {
           if (line.type === "chunk") {
+            const hasSelectedInThisHunk =
+              line.hunkId !== undefined &&
+              selectedHunkId === line.hunkId &&
+              selectedIndices.size > 0;
+            const sortedSelected = hasSelectedInThisHunk
+              ? Array.from(selectedIndices).sort((a, b) => a - b)
+              : [];
+
             return (
               <div
                 key={idx}
@@ -235,7 +388,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({
                   §
                 </div>
 
-                {/* Simplified Chunk Content & Hunk Actions */}
+                {/* Simplified Chunk Content & Hunk / Line Actions */}
                 <div className="flex-1 flex items-center justify-between pl-1.5 pr-2 py-0.5 overflow-hidden gap-2">
                   <span
                     className="text-sky-400 font-semibold text-[11px] select-none cursor-help truncate"
@@ -246,6 +399,51 @@ export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({
 
                   {line.hunkPatch && (onStageHunk || onUnstageHunk || onDiscardHunk) && (
                     <div className="flex items-center space-x-1.5 shrink-0 font-sans">
+                      {hasSelectedInThisHunk && (
+                        <>
+                          {onStageLines && (
+                            <button
+                              type="button"
+                              disabled={hunkActionBusy}
+                              onClick={() => onStageLines(line.hunkPatch!, sortedSelected)}
+                              className="px-2 py-0.5 rounded bg-emerald-600/35 hover:bg-emerald-600/50 border border-emerald-400/60 text-emerald-200 text-[10px] font-semibold transition cursor-pointer disabled:opacity-50"
+                            >
+                              Stage Selected ({sortedSelected.length})
+                            </button>
+                          )}
+                          {onDiscardLines && (
+                            <button
+                              type="button"
+                              disabled={hunkActionBusy}
+                              onClick={() => onDiscardLines(line.hunkPatch!, sortedSelected)}
+                              className="px-2 py-0.5 rounded bg-red-600/35 hover:bg-red-600/50 border border-red-400/60 text-red-200 text-[10px] font-semibold transition cursor-pointer disabled:opacity-50"
+                            >
+                              Discard Selected ({sortedSelected.length})
+                            </button>
+                          )}
+                          {onUnstageLines && (
+                            <button
+                              type="button"
+                              disabled={hunkActionBusy}
+                              onClick={() => onUnstageLines(line.hunkPatch!, sortedSelected)}
+                              className="px-2 py-0.5 rounded bg-rose-600/35 hover:bg-rose-600/50 border border-rose-400/60 text-rose-200 text-[10px] font-semibold transition cursor-pointer disabled:opacity-50"
+                            >
+                              Unstage Selected ({sortedSelected.length})
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={hunkActionBusy}
+                            onClick={clearSelection}
+                            className="px-1.5 py-0.5 rounded bg-zinc-800/80 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-200 text-[10px] transition cursor-pointer"
+                            title="Clear line selection"
+                          >
+                            Clear
+                          </button>
+                          <span className="h-3 w-px bg-zinc-700/80" />
+                        </>
+                      )}
+
                       {onStageHunk && (
                         <button
                           type="button"
@@ -283,18 +481,34 @@ export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({
             );
           }
 
+          const isSelectable =
+            canSelectLines &&
+            (line.type === "add" || line.type === "delete") &&
+            line.hunkId !== undefined &&
+            line.hunkBodyIndex !== undefined &&
+            hunkSelectableIndices.has(line.hunkId);
+
+          const isSelected =
+            isSelectable &&
+            selectedHunkId === line.hunkId &&
+            selectedIndices.has(line.hunkBodyIndex!);
+
           let bgClass = "hover:bg-zinc-800/30";
           let textClass = "text-zinc-300";
           let symbol = " ";
           let symbolClass = "text-zinc-600";
 
           if (line.type === "add") {
-            bgClass = "bg-emerald-950/35 hover:bg-emerald-950/50";
+            bgClass = isSelected
+              ? "bg-sky-600/30 hover:bg-sky-600/35 ring-1 ring-inset ring-sky-400/50"
+              : "bg-emerald-950/35 hover:bg-emerald-950/50";
             textClass = "text-emerald-300";
             symbol = "+";
             symbolClass = "text-emerald-400 font-bold";
           } else if (line.type === "delete") {
-            bgClass = "bg-rose-950/35 hover:bg-rose-950/50";
+            bgClass = isSelected
+              ? "bg-sky-600/30 hover:bg-sky-600/35 ring-1 ring-inset ring-sky-400/50"
+              : "bg-rose-950/35 hover:bg-rose-950/50";
             textClass = "text-rose-300";
             symbol = "-";
             symbolClass = "text-rose-400 font-bold";
@@ -311,13 +525,32 @@ export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({
           return (
             <div
               key={idx}
-              className={`flex items-start leading-[17px] ${bgClass} ${textClass}`}
+              onClick={
+                isSelectable
+                  ? (e) => handleLineClick(e, line.hunkId!, line.hunkBodyIndex!)
+                  : undefined
+              }
+              className={`flex items-start leading-[17px] ${bgClass} ${textClass} ${
+                isSelectable ? "cursor-pointer" : ""
+              }`}
             >
               {/* Dual Line Numbers (Old vs New) */}
-              <div className="w-10 shrink-0 text-right pr-2 text-zinc-600 select-none text-[10px] border-r border-zinc-800/80 bg-[#141416]/50">
+              <div
+                className={`w-10 shrink-0 text-right pr-2 select-none text-[10px] border-r border-zinc-800/80 ${
+                  isSelected
+                    ? "bg-sky-600/40 text-sky-100 font-semibold"
+                    : "bg-[#141416]/50 text-zinc-600"
+                }`}
+              >
                 {line.oldLine ?? ""}
               </div>
-              <div className="w-10 shrink-0 text-right pr-2 text-zinc-600 select-none text-[10px] border-r border-zinc-800/80 bg-[#141416]/50">
+              <div
+                className={`w-10 shrink-0 text-right pr-2 select-none text-[10px] border-r border-zinc-800/80 ${
+                  isSelected
+                    ? "bg-sky-600/40 text-sky-100 font-semibold"
+                    : "bg-[#141416]/50 text-zinc-600"
+                }`}
+              >
                 {line.newLine ?? ""}
               </div>
 
