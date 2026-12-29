@@ -389,7 +389,7 @@ pub fn get_commits(
                 }
             }
 
-            merged.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
+            merged.sort_by_key(|a| std::cmp::Reverse(a.timestamp));
             if let Some(n) = limit {
                 merged.truncate(n);
             }
