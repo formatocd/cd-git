@@ -3413,6 +3413,9 @@ function App() {
           <WorkingCopyView
             repoPath={repoPath}
             refreshKey={refreshKey}
+            isMerging={Boolean(summary?.is_merging)}
+            externalEditor={externalEditor}
+            onOpenAppSettings={() => setIsAppSettingsOpen(true)}
             onCommitSuccess={handleCommitSuccess}
             onStatusChange={() => refreshAll(false, false)}
           />
@@ -4098,6 +4101,17 @@ function App() {
             status: "success",
             title: "Pull Completed",
             message: "Changes pulled from remote successfully.",
+            output,
+          });
+        }}
+        onConflict={(output) => {
+          refreshAll(true);
+          setActiveView("working_copy");
+          setOperationModal({
+            status: "success",
+            title: "Pull Merge Conflicts Detected",
+            message:
+              "Pull resulted in merge conflicts. Please resolve them in File Status and commit, or abort the merge.",
             output,
           });
         }}
