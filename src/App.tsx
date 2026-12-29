@@ -784,6 +784,7 @@ function App() {
 
   const [loading, setLoading] = useState(false);
   const [loadingRepoPath, setLoadingRepoPath] = useState<string | null>(null);
+  const [loadingRepoName, setLoadingRepoName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openTabs, setOpenTabs] = useState<OpenRepoTab[]>(() =>
     readJsonStorage<OpenRepoTab[]>(STORAGE_TABS_KEY, []),
@@ -846,8 +847,20 @@ function App() {
   ) {
     if (!path.trim()) return false;
     activeRepoPathRef.current = path;
+    const knownTabName = openTabs.find(
+      (t) => t.path.toLowerCase() === path.toLowerCase(),
+    )?.name;
+    const knownRecentName = recentRepos.find(
+      (r) => r.path.toLowerCase() === path.toLowerCase(),
+    )?.name;
     setLoading(true);
     setLoadingRepoPath(path);
+    setLoadingRepoName(
+      options?.customName?.trim() ||
+        knownTabName ||
+        knownRecentName ||
+        getRepoFolderName(path),
+    );
     setError(null);
     setMissingActiveRepoError(null);
 
@@ -975,6 +988,7 @@ function App() {
     } finally {
       setLoading(false);
       setLoadingRepoPath(null);
+      setLoadingRepoName(null);
     }
   }
 
@@ -3234,9 +3248,9 @@ function App() {
               <RefreshCw size={16} className="text-sky-400 animate-spin shrink-0" />
               <span>
                 Loading repository{" "}
-                {loadingRepoPath ? (
+                {loadingRepoName || loadingRepoPath ? (
                   <strong className="text-sky-300">
-                    {getRepoFolderName(loadingRepoPath)}
+                    {loadingRepoName || getRepoFolderName(loadingRepoPath!)}
                   </strong>
                 ) : (
                   ""
