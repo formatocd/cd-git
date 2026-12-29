@@ -439,6 +439,18 @@ async fn resolve_conflict(
 }
 
 #[tauri::command]
+async fn open_conflict_in_external_tool(
+    path: String,
+    file_path: String,
+    fallback_editor_cmd: Option<String>,
+) -> Result<String, String> {
+    run_blocking(move || {
+        git::open_conflict_in_external_tool(&path, &file_path, fallback_editor_cmd.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
 async fn get_workflow_config(path: String) -> Result<WorkflowConfig, String> {
     run_blocking(move || git::get_workflow_config(&path)).await
 }
@@ -628,6 +640,7 @@ pub fn run() {
             apply_hunk_patch,
             apply_partial_hunk_patch,
             resolve_conflict,
+            open_conflict_in_external_tool,
             get_workflow_config,
             init_workflow,
             workflow_start,

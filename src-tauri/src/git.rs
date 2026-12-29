@@ -1181,17 +1181,24 @@ pub fn pull_changes(
     }
 
     let output = cmd.output().map_err(|e| format!("Failed to execute pull: {}", e))?;
-    if !output.status.success() {
-        let err = String::from_utf8_lossy(&output.stderr);
-        let out = String::from_utf8_lossy(&output.stdout);
-        let msg = if !err.trim().is_empty() { err.to_string() } else { out.to_string() };
-        return Err(msg);
-    }
-
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let combined = format!("{}\n{}", stdout.trim(), stderr.trim());
-    Ok(combined.trim().to_string())
+    let combined = match (stdout.trim().is_empty(), stderr.trim().is_empty()) {
+        (false, false) => format!("{}\n{}", stderr.trim(), stdout.trim()),
+        (true, false) => stderr.trim().to_string(),
+        (false, true) => stdout.trim().to_string(),
+        (true, true) => String::new(),
+    };
+
+    if !output.status.success() {
+        return Err(if combined.is_empty() {
+            "Pull failed.".to_string()
+        } else {
+            combined
+        });
+    }
+
+    Ok(combined)
 }
 
 pub fn push_changes(
@@ -2418,6 +2425,195 @@ pub fn resolve_conflict(
     }
 }
 
+/// Splits a user-configured command string into program + arguments, supporting
+/// single and double quotes without invoking a system shell.
+fn parse_command_tokens(raw: &str) -> Result<Vec<String>, String> {
+    if raw.contains('\0') {
+        return Err("External editor command contains invalid NUL character.".to_string());
+    }
+
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut token_started = false;
+
+    for ch in raw.chars() {
+        if in_single {
+            if ch == '\'' {
+                in_single = false;
+            } else {
+                current.push(ch);
+            }
+        } else if in_double {
+            if ch == '"' {
+                in_double = false;
+            } else {
+                current.push(ch);
+            }
+        } else {
+            match ch {
+                '\'' => {
+                    in_single = true;
+                    token_started = true;
+                }
+                '"' => {
+                    in_double = true;
+                    token_started = true;
+                }
+                c if c.is_whitespace() => {
+                    if token_started {
+                        tokens.push(std::mem::take(&mut current));
+                        token_started = false;
+                    }
+                }
+                c => {
+                    current.push(c);
+                    token_started = true;
+                }
+            }
+        }
+    }
+
+    if in_single || in_double {
+        return Err("Unclosed quote in external editor command.".to_string());
+    }
+    if token_started {
+        tokens.push(current);
+    }
+
+    if tokens.is_empty() {
+        return Err("External editor command cannot be empty.".to_string());
+    }
+
+    Ok(tokens)
+}
+
+fn get_effective_git_config_value(repo_path: &str, key: &str) -> Option<String> {
+    let output = create_git_command(repo_path)
+        .args(["config", "--get", key])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let val = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if val.is_empty() { None } else { Some(val) }
+}
+
+pub fn open_conflict_in_external_tool(
+    repo_path: &str,
+    file_path: &str,
+    fallback_editor_cmd: Option<&str>,
+) -> Result<String, String> {
+    if !is_git_repo(repo_path) {
+        return Err(format!("'{}' is not a Git repository", repo_path));
+    }
+
+    let file = file_path.trim();
+    let full_path = resolve_repo_file_path(repo_path, file)?;
+
+    // 1. Prefer Git's configured merge.tool if present
+    if let Some(merge_tool) = get_effective_git_config_value(repo_path, "merge.tool") {
+        let output = create_git_command(repo_path)
+            .args(["mergetool", "--no-prompt", "--", file])
+            .output()
+            .map_err(|e| format!("Failed to launch git mergetool ({}): {}", merge_tool, e))?;
+
+        if !output.status.success() {
+            let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            let out = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            let detail = if !err.is_empty() { err } else { out };
+            if !detail.is_empty() {
+                return Err(format!("git mergetool ({}) failed: {}", merge_tool, detail));
+            }
+        }
+
+        return Ok(format!(
+            "Finished git mergetool ({}) for '{}'",
+            merge_tool, file
+        ));
+    }
+
+    // 2. Fallback to external editor configured in Application Settings
+    let fallback = fallback_editor_cmd
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            "No Git merge.tool is configured and no fallback external editor is set. Configure 'merge.tool' in Git or set an External Merge Tool / Editor command in Application Settings."
+                .to_string()
+        })?;
+
+    let tokens = parse_command_tokens(fallback)?;
+    let program = &tokens[0];
+    let extra_args = &tokens[1..];
+
+    let spawn_editor = |bin: &str| {
+        let mut cmd = Command::new(bin);
+        cmd.current_dir(repo_path)
+            .args(extra_args)
+            .arg(&full_path);
+        #[cfg(windows)]
+        if bin.to_lowercase().ends_with(".cmd") || bin.to_lowercase().ends_with(".bat") {
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
+        cmd.output()
+    };
+
+    let output = match spawn_editor(program) {
+        Ok(out) => out,
+        Err(first_err) if first_err.kind() == std::io::ErrorKind::NotFound => {
+            #[cfg(windows)]
+            {
+                let has_ext_or_sep = program.contains('.')
+                    || program.contains('\\')
+                    || program.contains('/');
+                if !has_ext_or_sep {
+                    let cmd_bin = format!("{}.cmd", program);
+                    if let Ok(out) = spawn_editor(&cmd_bin) {
+                        out
+                    } else {
+                        let exe_bin = format!("{}.exe", program);
+                        spawn_editor(&exe_bin).map_err(|_| {
+                            format!(
+                                "Could not find external editor '{}'. Make sure it is in your PATH or provide its full path in Application Settings.",
+                                program
+                            )
+                        })?
+                    }
+                } else {
+                    return Err(format!(
+                        "Could not find external editor '{}'. Verify the path in Application Settings.",
+                        program
+                    ));
+                }
+            }
+            #[cfg(not(windows))]
+            {
+                return Err(format!(
+                    "Could not find external editor '{}': {}",
+                    program, first_err
+                ));
+            }
+        }
+        Err(err) => {
+            return Err(format!(
+                "Failed to launch external editor '{}': {}",
+                program, err
+            ));
+        }
+    };
+
+    if !output.status.success() {
+        let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        if !err.is_empty() {
+            return Err(format!("External editor '{}' exited with error: {}", program, err));
+        }
+    }
+
+    Ok(format!("Closed external editor '{}' for '{}'", program, file))
+}
+
 // ---------------------------------------------------------
 // Workflow Operations (GitHub Flow & Git Flow)
 // ---------------------------------------------------------
@@ -3511,4 +3707,38 @@ pub fn set_repo_identity(
     }
 
     get_repo_identity(repo_path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_command_tokens_simple() {
+        let tokens = parse_command_tokens("code --wait").expect("should parse simple command");
+        assert_eq!(tokens, vec!["code", "--wait"]);
+    }
+
+    #[test]
+    fn parse_command_tokens_quoted_path() {
+        let tokens =
+            parse_command_tokens("\"C:\\Program Files\\Meld\\Meld.exe\" --diff 'a b'")
+                .expect("should parse quoted path");
+        assert_eq!(
+            tokens,
+            vec!["C:\\Program Files\\Meld\\Meld.exe", "--diff", "a b"]
+        );
+    }
+
+    #[test]
+    fn parse_command_tokens_rejects_unclosed_quote() {
+        let err = parse_command_tokens("code \"--wait").expect_err("should fail on unclosed quote");
+        assert!(err.contains("Unclosed quote"));
+    }
+
+    #[test]
+    fn parse_command_tokens_rejects_empty() {
+        let err = parse_command_tokens("   ").expect_err("should fail on empty command");
+        assert!(err.contains("cannot be empty"));
+    }
 }

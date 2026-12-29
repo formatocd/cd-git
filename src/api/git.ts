@@ -566,6 +566,18 @@ export async function resolveConflict(
   return invoke<string>("resolve_conflict", { path, filePath, strategy });
 }
 
+export async function openConflictInExternalTool(
+  path: string,
+  filePath: string,
+  fallbackEditorCmd?: string | null,
+): Promise<string> {
+  return invoke<string>("open_conflict_in_external_tool", {
+    path,
+    filePath,
+    fallbackEditorCmd: fallbackEditorCmd?.trim() || null,
+  });
+}
+
 export async function getWorkflowConfig(path: string): Promise<WorkflowConfig> {
   return invoke<WorkflowConfig>("get_workflow_config", { path });
 }

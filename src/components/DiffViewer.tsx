@@ -14,7 +14,20 @@ interface DiffViewerProps {
 }
 
 interface ParsedLine {
-  type: "chunk" | "add" | "delete" | "context" | "comment" | "conflict";
+  type:
+    | "chunk"
+    | "add"
+    | "delete"
+    | "context"
+    | "comment"
+    | "conflict"
+    | "conflict_ours_marker"
+    | "conflict_ours"
+    | "conflict_base_marker"
+    | "conflict_base"
+    | "conflict_sep"
+    | "conflict_theirs"
+    | "conflict_theirs_marker";
   oldLine: number | null;
   newLine: number | null;
   content: string;
@@ -23,6 +36,10 @@ interface ParsedLine {
   hunkBodyIndex?: number;
   hunkPatch?: string;
 }
+
+const DIFF_WRAP_STORAGE_KEY = import.meta.env.DEV
+  ? "cdgit.dev.diffWordWrap"
+  : "cdgit.diffWordWrap";
 
 function parseDiff(rawDiff: string): ParsedLine[] {
   const rawLines = rawDiff.endsWith("\n")
@@ -40,6 +57,7 @@ function parseDiff(rawDiff: string): ParsedLine[] {
   let nextHunkId = 0;
   let currentHunkLines: string[] = [];
   let currentBodyIndex = 0;
+  let conflictSection: "ours" | "base" | "theirs" | null = null;
 
   const finalizeCurrentHunk = () => {
     if (
@@ -132,11 +150,26 @@ function parseDiff(rawDiff: string): ParsedLine[] {
     }
 
     if (line.startsWith("!")) {
+      const content = line.slice(1);
+      let lineType: ParsedLine["type"] = "conflict";
+      if (content.startsWith("<<<<<<<")) {
+        conflictSection = "ours";
+        lineType = "conflict_ours_marker";
+      } else if (content.startsWith("|||||||")) {
+        conflictSection = "base";
+        lineType = "conflict_base_marker";
+      } else if (content.startsWith("=======")) {
+        conflictSection = "theirs";
+        lineType = "conflict_sep";
+      } else if (content.startsWith(">>>>>>>")) {
+        conflictSection = null;
+        lineType = "conflict_theirs_marker";
+      }
       result.push({
-        type: "conflict",
+        type: lineType,
         oldLine: curOldLine++,
         newLine: curNewLine++,
-        content: line.slice(1),
+        content,
         hunkId: currentHunkId ?? undefined,
         hunkBodyIndex: bodyIndex,
       });
@@ -168,15 +201,32 @@ function parseDiff(rawDiff: string): ParsedLine[] {
         hunkBodyIndex: bodyIndex,
       });
     } else {
-      // Context line
+      // Context line (or body inside a conflict block)
       const content = line.startsWith(" ") ? line.slice(1) : line;
-      const isConflictMarker =
-        content.startsWith("<<<<<<<") ||
-        content.startsWith("=======") ||
-        content.startsWith(">>>>>>>");
+      let lineType: ParsedLine["type"] = "context";
+
+      if (content.startsWith("<<<<<<<")) {
+        conflictSection = "ours";
+        lineType = "conflict_ours_marker";
+      } else if (content.startsWith("|||||||")) {
+        conflictSection = "base";
+        lineType = "conflict_base_marker";
+      } else if (content.startsWith("=======")) {
+        conflictSection = "theirs";
+        lineType = "conflict_sep";
+      } else if (content.startsWith(">>>>>>>")) {
+        conflictSection = null;
+        lineType = "conflict_theirs_marker";
+      } else if (conflictSection === "ours") {
+        lineType = "conflict_ours";
+      } else if (conflictSection === "base") {
+        lineType = "conflict_base";
+      } else if (conflictSection === "theirs") {
+        lineType = "conflict_theirs";
+      }
 
       result.push({
-        type: isConflictMarker ? "conflict" : "context",
+        type: lineType,
         oldLine: curOldLine++,
         newLine: curNewLine++,
         content,
@@ -236,6 +286,25 @@ export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({
   const [selectedHunkId, setSelectedHunkId] = useState<number | null>(null);
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
   const [lastClickedIndex, setLastClickedIndex] = useState<number | null>(null);
+  const [wordWrap, setWordWrap] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(DIFF_WRAP_STORAGE_KEY) === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleWordWrap = useCallback(() => {
+    setWordWrap((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(DIFF_WRAP_STORAGE_KEY, String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
 
   // Clear selection whenever diff or file changes
   useEffect(() => {
@@ -352,6 +421,18 @@ export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({
               Click / Shift+Click lines to select
             </span>
           )}
+          <button
+            type="button"
+            onClick={toggleWordWrap}
+            className={`px-2 py-0.5 rounded border text-[10px] font-medium transition cursor-pointer ${
+              wordWrap
+                ? "bg-sky-600/25 border-sky-500/50 text-sky-300"
+                : "bg-zinc-900 border-zinc-700/80 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800"
+            }`}
+            title={wordWrap ? "Disable line wrapping" : "Wrap long lines"}
+          >
+            Wrap
+          </button>
           <span className="text-[10px] text-zinc-500">{parsedLines.length} lines</span>
         </div>
       </div>
@@ -497,6 +578,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({
           let textClass = "text-zinc-300";
           let symbol = " ";
           let symbolClass = "text-zinc-600";
+          let conflictBadge: { label: string; className: string } | null = null;
 
           if (line.type === "add") {
             bgClass = isSelected
@@ -512,6 +594,56 @@ export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({
             textClass = "text-rose-300";
             symbol = "-";
             symbolClass = "text-rose-400 font-bold";
+          } else if (line.type === "conflict_ours_marker") {
+            bgClass = "bg-sky-900/55 border-l-2 border-sky-400";
+            textClass = "text-sky-200 font-bold";
+            symbol = "«";
+            symbolClass = "text-sky-300 font-bold";
+            conflictBadge = {
+              label: "Mine (Ours)",
+              className:
+                "bg-sky-500/25 border border-sky-400/50 text-sky-200",
+            };
+          } else if (line.type === "conflict_ours") {
+            bgClass = "bg-sky-950/40 hover:bg-sky-950/55 border-l-2 border-sky-500/60";
+            textClass = "text-sky-100";
+            symbol = "│";
+            symbolClass = "text-sky-500/80";
+          } else if (line.type === "conflict_base_marker") {
+            bgClass = "bg-zinc-800/70 border-l-2 border-zinc-400";
+            textClass = "text-zinc-300 font-bold";
+            symbol = "‖";
+            symbolClass = "text-zinc-400 font-bold";
+            conflictBadge = {
+              label: "Base",
+              className:
+                "bg-zinc-700/60 border border-zinc-500/50 text-zinc-200",
+            };
+          } else if (line.type === "conflict_base") {
+            bgClass = "bg-zinc-900/60 hover:bg-zinc-800/60 border-l-2 border-zinc-500/60";
+            textClass = "text-zinc-300";
+            symbol = "│";
+            symbolClass = "text-zinc-500";
+          } else if (line.type === "conflict_sep") {
+            bgClass = "bg-zinc-800/60 border-l-2 border-amber-500/70";
+            textClass = "text-amber-300/90 font-bold";
+            symbol = "=";
+            symbolClass = "text-amber-400 font-bold";
+          } else if (line.type === "conflict_theirs") {
+            bgClass = "bg-purple-950/40 hover:bg-purple-950/55 border-l-2 border-purple-500/60";
+            textClass = "text-purple-100";
+            symbol = "│";
+            symbolClass = "text-purple-500/80";
+          } else if (line.type === "conflict_theirs_marker") {
+            bgClass = "bg-purple-900/55 border-l-2 border-purple-400";
+            textClass = "text-purple-200 font-bold";
+            symbol = "»";
+            symbolClass = "text-purple-300 font-bold";
+            conflictBadge = {
+              label: "Theirs",
+              className:
+                "bg-purple-500/25 border border-purple-400/50 text-purple-200",
+            };
           } else if (line.type === "conflict") {
             bgClass = "bg-amber-950/60 hover:bg-amber-950/80 border-l-2 border-amber-500";
             textClass = "text-amber-200 font-bold";
@@ -530,7 +662,7 @@ export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({
                   ? (e) => handleLineClick(e, line.hunkId!, line.hunkBodyIndex!)
                   : undefined
               }
-              className={`flex items-start leading-[17px] ${bgClass} ${textClass} ${
+              className={`flex items-stretch leading-[17px] ${bgClass} ${textClass} ${
                 isSelectable ? "cursor-pointer" : ""
               }`}
             >
@@ -560,8 +692,25 @@ export const DiffViewer: React.FC<DiffViewerProps> = React.memo(({
               </div>
 
               {/* Line Code Content */}
-              <div className="flex-1 whitespace-pre pl-1 overflow-x-visible">
-                {line.content || " "}
+              <div
+                className={`flex-1 pl-1 pr-2 ${
+                  wordWrap
+                    ? "whitespace-pre-wrap break-words min-w-0"
+                    : "whitespace-pre overflow-x-visible"
+                }`}
+              >
+                {conflictBadge ? (
+                  <span className="inline-flex items-center space-x-2">
+                    <span>{line.content}</span>
+                    <span
+                      className={`px-1.5 py-0 rounded text-[9px] font-sans font-semibold uppercase tracking-wide ${conflictBadge.className}`}
+                    >
+                      {conflictBadge.label}
+                    </span>
+                  </span>
+                ) : (
+                  line.content || " "
+                )}
               </div>
             </div>
           );

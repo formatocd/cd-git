@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { RemoteInfo, Branch, pullChanges } from "../api/git";
+import { RemoteInfo, Branch, pullChanges, isMerging } from "../api/git";
 import { ArrowDown, X, AlertCircle, RefreshCw } from "./Icons";
 
 interface PullModalProps {
@@ -10,6 +10,7 @@ interface PullModalProps {
   remotes: RemoteInfo[];
   remoteBranches: Branch[];
   onSuccess: (output?: string) => void;
+  onConflict?: (output: string) => void;
 }
 
 export const PullModal: React.FC<PullModalProps> = ({
@@ -20,6 +21,7 @@ export const PullModal: React.FC<PullModalProps> = ({
   remotes,
   remoteBranches,
   onSuccess,
+  onConflict,
 }) => {
   const [selectedRemote, setSelectedRemote] = useState<string>("origin");
   const [selectedBranch, setSelectedBranch] = useState<string>("");
@@ -98,7 +100,19 @@ export const PullModal: React.FC<PullModalProps> = ({
       onSuccess(output);
       onClose();
     } catch (err: unknown) {
-      setError(typeof err === "string" ? err : String(err));
+      const msg = typeof err === "string" ? err : String(err);
+      const mergingNow = await isMerging(repoPath).catch(() => false);
+      if (
+        onConflict &&
+        (mergingNow ||
+          msg.includes("CONFLICT") ||
+          msg.includes("Automatic merge failed"))
+      ) {
+        onConflict(msg);
+        onClose();
+        return;
+      }
+      setError(msg);
     } finally {
       setLoading(false);
     }

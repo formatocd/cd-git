@@ -17,6 +17,7 @@ import {
   applyHunkPatch,
   applyPartialHunkPatch,
   resolveConflict,
+  openConflictInExternalTool,
 } from "../api/git";
 import { DiffViewer } from "./DiffViewer";
 import { WorkingFilesSection } from "./WorkingFilesSection";
@@ -24,19 +25,31 @@ import {
   GitCommit,
   CheckCircle2,
   AlertTriangle,
+  ExternalLink,
+  RefreshCw,
 } from "./Icons";
 import { ask } from "@tauri-apps/plugin-dialog";
 
 interface CommitBoxProps {
   repoPath: string;
   stagedCount: number;
+  isMerging: boolean;
+  hasConflicts: boolean;
   suggestedMergeMessage: string | null;
   isCommitting: boolean;
   onCommit: (message: string, isAmend: boolean) => Promise<boolean>;
 }
 
 const CommitBox: React.FC<CommitBoxProps> = React.memo(
-  ({ repoPath, stagedCount, suggestedMergeMessage, isCommitting, onCommit }) => {
+  ({
+    repoPath,
+    stagedCount,
+    isMerging,
+    hasConflicts,
+    suggestedMergeMessage,
+    isCommitting,
+    onCommit,
+  }) => {
     const textareaRef = useRef<HTMLTextAreaElement | null>(null);
     const [isAmend, setIsAmend] = useState(false);
     const draftBeforeAmendRef = useRef<string | null>(null);
@@ -131,9 +144,13 @@ const CommitBox: React.FC<CommitBoxProps> = React.memo(
 
           <button
             onClick={handleSubmit}
-            disabled={isCommitting || (stagedCount === 0 && !isAmend)}
+            disabled={
+              isCommitting ||
+              hasConflicts ||
+              (stagedCount === 0 && !isAmend && !isMerging)
+            }
             className={`flex items-center space-x-1.5 px-3 py-1.5 rounded text-xs font-semibold transition cursor-pointer ${
-              stagedCount > 0 || isAmend
+              !hasConflicts && (stagedCount > 0 || isAmend || isMerging)
                 ? "bg-sky-600 hover:bg-sky-500 text-white shadow-sm"
                 : "bg-zinc-800 text-zinc-500 cursor-not-allowed"
             }`}
@@ -144,6 +161,10 @@ const CommitBox: React.FC<CommitBoxProps> = React.memo(
                 ? "Committing..."
                 : isAmend
                 ? "Amend Commit"
+                : isMerging && !hasConflicts
+                ? stagedCount > 0
+                  ? `Commit Merge (${stagedCount})`
+                  : "Commit Merge"
                 : `Commit (${stagedCount})`}
             </span>
           </button>
@@ -156,6 +177,9 @@ const CommitBox: React.FC<CommitBoxProps> = React.memo(
 interface WorkingCopyViewProps {
   repoPath: string;
   refreshKey?: number;
+  isMerging?: boolean;
+  externalEditor?: string;
+  onOpenAppSettings?: () => void;
   onCommitSuccess: () => void;
   onStatusChange?: () => void;
 }
@@ -163,6 +187,9 @@ interface WorkingCopyViewProps {
 export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
   repoPath,
   refreshKey,
+  isMerging = false,
+  externalEditor,
+  onOpenAppSettings,
   onCommitSuccess,
   onStatusChange,
 }) => {
@@ -176,6 +203,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [hunkActionBusy, setHunkActionBusy] = useState(false);
+  const [openingMergeTool, setOpeningMergeTool] = useState(false);
   const [diffRefreshKey, setDiffRefreshKey] = useState(0);
 
   // Width of files column
@@ -505,6 +533,30 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
     }
   }
 
+  async function handleOpenExternalMergeTool() {
+    if (!selectedFile || openingMergeTool) return;
+    const targetFile = selectedFile;
+    setOpeningMergeTool(true);
+    setErrorMsg(null);
+    try {
+      const msg = await openConflictInExternalTool(
+        repoPath,
+        targetFile.path,
+        externalEditor,
+      );
+      setDiffRefreshKey((k) => k + 1);
+      await refreshStatus(targetFile, true);
+      setSuccessMsg(msg);
+      setTimeout(() => setSuccessMsg(null), 4000);
+    } catch (err: unknown) {
+      setErrorMsg(typeof err === "string" ? err : String(err));
+    } finally {
+      setOpeningMergeTool(false);
+    }
+  }
+
+  const hasConflicts = status.unstaged.some((f) => f.status === "C");
+
   const handleCommit = useCallback(
     async (message: string, amend: boolean): Promise<boolean> => {
       if (!message.trim()) {
@@ -512,7 +564,12 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
         return false;
       }
 
-      if (status.staged.length === 0 && !amend) {
+      if (hasConflicts) {
+        setErrorMsg("Resolve all merge conflicts before committing.");
+        return false;
+      }
+
+      if (status.staged.length === 0 && !amend && !isMerging) {
         setErrorMsg("No staged files for commit.");
         return false;
       }
@@ -535,7 +592,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
         setIsCommitting(false);
       }
     },
-    [repoPath, status.staged.length, onCommitSuccess],
+    [repoPath, status.staged.length, hasConflicts, isMerging, onCommitSuccess],
   );
 
   const handleHorizontalResize = (e: React.MouseEvent) => {
@@ -568,15 +625,32 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
         >
         {/* Messages */}
         {errorMsg && (
-          <div className="p-2 bg-rose-950/40 border-b border-rose-800 text-rose-300 text-[11px] flex items-center justify-between">
-            <span className="truncate">{errorMsg}</span>
-            <button onClick={() => setErrorMsg(null)} className="text-zinc-400 hover:text-white ml-2">✕</button>
+          <div className="p-2 bg-rose-950/40 border-b border-rose-800 text-rose-300 text-[11px] flex items-center justify-between gap-2">
+            <span className="truncate" title={errorMsg}>{errorMsg}</span>
+            <div className="flex items-center space-x-1.5 shrink-0">
+              {onOpenAppSettings && errorMsg.includes("Application Settings") && (
+                <button
+                  type="button"
+                  onClick={onOpenAppSettings}
+                  className="px-2 py-0.5 rounded bg-rose-800/50 hover:bg-rose-700/60 text-rose-100 text-[10px] font-semibold transition cursor-pointer"
+                >
+                  Open Settings
+                </button>
+              )}
+              <button onClick={() => setErrorMsg(null)} className="text-zinc-400 hover:text-white cursor-pointer">✕</button>
+            </div>
           </div>
         )}
         {successMsg && (
           <div className="p-2 bg-emerald-950/40 border-b border-emerald-800 text-emerald-300 text-[11px] flex items-center space-x-1">
             <CheckCircle2 size={12} />
             <span>{successMsg}</span>
+          </div>
+        )}
+        {isMerging && !hasConflicts && status.staged.length === 0 && status.unstaged.length === 0 && (
+          <div className="p-2 bg-sky-950/40 border-b border-sky-800/70 text-sky-200 text-[11px] flex items-center space-x-1.5">
+            <CheckCircle2 size={13} className="text-sky-400 shrink-0" />
+            <span>All conflicts resolved (matches HEAD). Click <strong>Commit Merge</strong> to complete the merge.</span>
           </div>
         )}
 
@@ -631,10 +705,29 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
                 Conflict in <span className="text-amber-100">{selectedFile.path}</span>
               </span>
             </div>
-            <div className="flex items-center space-x-1.5 shrink-0">
+            <div className="flex items-center space-x-1.5 shrink-0 flex-wrap gap-y-1">
               <button
                 type="button"
-                disabled={hunkActionBusy}
+                disabled={hunkActionBusy || openingMergeTool}
+                onClick={handleOpenExternalMergeTool}
+                className="flex items-center space-x-1 px-2.5 py-1 rounded bg-amber-600/25 hover:bg-amber-600/40 border border-amber-500/50 text-amber-100 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                title="Launch Git merge.tool or the external editor configured in Application Settings"
+              >
+                {openingMergeTool ? (
+                  <>
+                    <RefreshCw size={12} className="animate-spin shrink-0" />
+                    <span>Waiting for Tool...</span>
+                  </>
+                ) : (
+                  <>
+                    <ExternalLink size={12} className="shrink-0" />
+                    <span>Open in Merge Tool</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                disabled={hunkActionBusy || openingMergeTool}
                 onClick={() => handleResolveConflict("ours")}
                 className="px-2.5 py-1 rounded bg-sky-600/25 hover:bg-sky-600/40 border border-sky-500/40 text-sky-200 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
               >
@@ -642,7 +735,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
               </button>
               <button
                 type="button"
-                disabled={hunkActionBusy}
+                disabled={hunkActionBusy || openingMergeTool}
                 onClick={() => handleResolveConflict("theirs")}
                 className="px-2.5 py-1 rounded bg-purple-600/25 hover:bg-purple-600/40 border border-purple-500/40 text-purple-200 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
               >
@@ -650,7 +743,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
               </button>
               <button
                 type="button"
-                disabled={hunkActionBusy}
+                disabled={hunkActionBusy || openingMergeTool}
                 onClick={() => handleResolveConflict("mark_resolved")}
                 className="px-2.5 py-1 rounded bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/40 text-emerald-200 text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
               >
@@ -721,6 +814,8 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
       <CommitBox
         repoPath={repoPath}
         stagedCount={status.staged.length}
+        isMerging={isMerging}
+        hasConflicts={hasConflicts}
         suggestedMergeMessage={suggestedMergeMessage}
         isCommitting={isCommitting}
         onCommit={handleCommit}
