@@ -1,5 +1,11 @@
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct CommitFilter {
+    pub query: String,
+    pub field: String, // "all" | "message" | "author" | "hash" | "path"
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Commit {
     pub hash: String,

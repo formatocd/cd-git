@@ -139,13 +139,25 @@ export async function openRepository(path: string): Promise<RepoSummary> {
 
 export type GraphOrder = "date" | "topo";
 export type GraphLanesMode = "fixed" | "compact";
+export type CommitFilterField = "all" | "message" | "author" | "hash" | "path";
+
+export interface CommitFilter {
+  query: string;
+  field: CommitFilterField;
+}
 
 export async function getCommits(
   path: string,
   limit?: number,
   order: GraphOrder = "date",
+  filter?: CommitFilter | null,
 ): Promise<Commit[]> {
-  return invoke<Commit[]>("get_commits", { path, limit, order });
+  return invoke<Commit[]>("get_commits", {
+    path,
+    limit,
+    order,
+    filter: filter && filter.query.trim() ? filter : null,
+  });
 }
 
 export async function getCommitGraph(
@@ -153,8 +165,15 @@ export async function getCommitGraph(
   limit?: number,
   order: GraphOrder = "date",
   compact: boolean = false,
+  filter?: CommitFilter | null,
 ): Promise<CommitWithGraph[]> {
-  return invoke<CommitWithGraph[]>("get_commit_graph", { path, limit, order, compact });
+  return invoke<CommitWithGraph[]>("get_commit_graph", {
+    path,
+    limit,
+    order,
+    compact,
+    filter: filter && filter.query.trim() ? filter : null,
+  });
 }
 
 export async function findCommitIndex(

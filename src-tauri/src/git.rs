@@ -7,9 +7,9 @@ use std::process::{Command, Stdio};
 use std::os::windows::process::CommandExt;
 
 use crate::models::{
-    AheadBehind, Branch, Commit, CommitHookStatus, CommitWithGraph, FileChange, MergeResult,
-    RemoteInfo, RepoIdentity, RepoSummary, StashEntry, TagInfo, WorkflowConfig, WorkingFile,
-    WorkingTreeStatus,
+    AheadBehind, Branch, Commit, CommitFilter, CommitHookStatus, CommitWithGraph, FileChange,
+    MergeResult, RemoteInfo, RepoIdentity, RepoSummary, StashEntry, TagInfo, WorkflowConfig,
+    WorkingFile, WorkingTreeStatus,
 };
 
 #[cfg(windows)]
@@ -121,39 +121,7 @@ pub fn get_repo_summary(path: &str) -> Result<RepoSummary, String> {
     })
 }
 
-pub fn get_commits(
-    path: &str,
-    limit: Option<usize>,
-    order: Option<&str>,
-) -> Result<Vec<Commit>, String> {
-    if !is_git_repo(path) {
-        return Err(format!("'{}' is not a Git repository", path));
-    }
-
-    let mut cmd = create_git_command(path);
-    let format_str = "format:%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00%b%x00%D%x01";
-    let order_flag = match order {
-        Some("topo") => "--topo-order",
-        _ => "--date-order",
-    };
-
-    cmd.args(["log", "--all", order_flag, &format!("--format={}", format_str)]);
-
-    if let Some(n) = limit {
-        cmd.args(["-n", &n.to_string()]);
-    }
-
-    let output = cmd.output().map_err(|e| format!("Failed to execute git log: {}", e))?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        if stderr.contains("does not have any commits yet") || stderr.contains("unknown revision") {
-            return Ok(Vec::new());
-        }
-        return Err(stderr.to_string());
-    }
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
+fn parse_git_log_commits(stdout: &str) -> Vec<Commit> {
     let mut commits = Vec::new();
 
     for record in stdout.split('\x01') {
@@ -211,7 +179,223 @@ pub fn get_commits(
         });
     }
 
-    Ok(commits)
+    commits
+}
+
+fn run_git_log_query(
+    path: &str,
+    limit: Option<usize>,
+    order_flag: &str,
+    extra_args: &[String],
+    pathspec: Option<&str>,
+) -> Result<Vec<Commit>, String> {
+    let format_str = "format:%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00%b%x00%D%x01";
+    let mut cmd = create_git_command(path);
+    cmd.args(["log", "--all", order_flag, &format!("--format={}", format_str)]);
+
+    for arg in extra_args {
+        cmd.arg(arg);
+    }
+
+    if let Some(n) = limit {
+        cmd.args(["-n", &n.to_string()]);
+    }
+
+    if let Some(p) = pathspec {
+        cmd.arg("--").arg(p);
+    }
+
+    let output = cmd.output().map_err(|e| format!("Failed to execute git log: {}", e))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if stderr.contains("does not have any commits yet") || stderr.contains("unknown revision") {
+            return Ok(Vec::new());
+        }
+        return Err(stderr.to_string());
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    Ok(parse_git_log_commits(&stdout))
+}
+
+fn find_commits_by_hash(
+    path: &str,
+    query: &str,
+    limit: Option<usize>,
+    order_flag: &str,
+) -> Result<Vec<Commit>, String> {
+    let q = query.trim();
+    if q.is_empty() || q.len() > 40 || !q.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Ok(Vec::new());
+    }
+
+    let format_str = "format:%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00%b%x00%D%x01";
+
+    // Fast path: unambiguous commit hash via rev-parse (4+ hex chars)
+    if q.len() >= 4 {
+        let rev = create_git_command(path)
+            .args(["rev-parse", "--verify", "--quiet", &format!("{}^{{commit}}", q)])
+            .output();
+        if let Ok(out) = rev
+            && out.status.success()
+        {
+            let full_hash = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !full_hash.is_empty() {
+                let show = create_git_command(path)
+                    .args(["log", "-1", &format!("--format={}", format_str), &full_hash])
+                    .output()
+                    .map_err(|e| format!("Failed to load commit '{}': {}", full_hash, e))?;
+                if show.status.success() {
+                    let stdout = String::from_utf8_lossy(&show.stdout);
+                    return Ok(parse_git_log_commits(&stdout));
+                }
+            }
+        }
+    }
+
+    // Fallback: prefix scan across commit hashes
+    let list_out = create_git_command(path)
+        .args(["log", "--all", order_flag, "--format=%H"])
+        .output()
+        .map_err(|e| format!("Failed to search commit hashes: {}", e))?;
+
+    if !list_out.status.success() {
+        return Ok(Vec::new());
+    }
+
+    let q_lower = q.to_lowercase();
+    let max_results = limit.unwrap_or(200);
+    let matching_hashes: Vec<String> = String::from_utf8_lossy(&list_out.stdout)
+        .lines()
+        .map(|l| l.trim())
+        .filter(|h| h.to_lowercase().starts_with(&q_lower))
+        .take(max_results)
+        .map(|h| h.to_string())
+        .collect();
+
+    if matching_hashes.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let mut cmd = create_git_command(path);
+    cmd.args([
+        "log",
+        "--no-walk=unsorted",
+        &format!("--format={}", format_str),
+    ]);
+    for h in &matching_hashes {
+        cmd.arg(h);
+    }
+
+    let output = cmd.output().map_err(|e| format!("Failed to fetch matching commits: {}", e))?;
+    if !output.status.success() {
+        return Ok(Vec::new());
+    }
+
+    Ok(parse_git_log_commits(&String::from_utf8_lossy(&output.stdout)))
+}
+
+pub fn get_commits(
+    path: &str,
+    limit: Option<usize>,
+    order: Option<&str>,
+    filter: Option<&CommitFilter>,
+) -> Result<Vec<Commit>, String> {
+    if !is_git_repo(path) {
+        return Err(format!("'{}' is not a Git repository", path));
+    }
+
+    let order_flag = match order {
+        Some("topo") => "--topo-order",
+        _ => "--date-order",
+    };
+
+    let active_filter = filter.and_then(|f| {
+        let q = f.query.trim();
+        if q.is_empty() { None } else { Some((q, f.field.trim())) }
+    });
+
+    let Some((query, field)) = active_filter else {
+        return run_git_log_query(path, limit, order_flag, &[], None);
+    };
+
+    if query.contains('\0') {
+        return Err("Invalid filter query.".to_string());
+    }
+
+    match field {
+        "message" => {
+            let args = vec![
+                "--regexp-ignore-case".to_string(),
+                "--fixed-strings".to_string(),
+                format!("--grep={}", query),
+            ];
+            run_git_log_query(path, limit, order_flag, &args, None)
+        }
+        "author" => {
+            let args = vec![
+                "--regexp-ignore-case".to_string(),
+                "--fixed-strings".to_string(),
+                format!("--author={}", query),
+            ];
+            run_git_log_query(path, limit, order_flag, &args, None)
+        }
+        "hash" => find_commits_by_hash(path, query, limit, order_flag),
+        "path" => {
+            let normalized_path = query.replace('\\', "/");
+            run_git_log_query(path, limit, order_flag, &[], Some(&normalized_path))
+        }
+        _ => {
+            // "all": combine message, author, hash (if hex), and path (if path-like) matches
+            let mut merged: Vec<Commit> = Vec::new();
+            let mut seen = std::collections::HashSet::new();
+
+            let mut push_unique = |items: Vec<Commit>| {
+                for c in items {
+                    if seen.insert(c.hash.clone()) {
+                        merged.push(c);
+                    }
+                }
+            };
+
+            let msg_args = vec![
+                "--regexp-ignore-case".to_string(),
+                "--fixed-strings".to_string(),
+                format!("--grep={}", query),
+            ];
+            push_unique(run_git_log_query(path, limit, order_flag, &msg_args, None)?);
+
+            let author_args = vec![
+                "--regexp-ignore-case".to_string(),
+                "--fixed-strings".to_string(),
+                format!("--author={}", query),
+            ];
+            push_unique(run_git_log_query(path, limit, order_flag, &author_args, None)?);
+
+            if query.len() >= 4
+                && query.len() <= 40
+                && query.chars().all(|c| c.is_ascii_hexdigit())
+            {
+                push_unique(find_commits_by_hash(path, query, limit, order_flag)?);
+            }
+
+            if query.contains('/') || query.contains('\\') || query.contains('.') {
+                let normalized_path = query.replace('\\', "/");
+                if let Ok(path_hits) =
+                    run_git_log_query(path, limit, order_flag, &[], Some(&normalized_path))
+                {
+                    push_unique(path_hits);
+                }
+            }
+
+            merged.sort_by_key(|a| std::cmp::Reverse(a.timestamp));
+            if let Some(n) = limit {
+                merged.truncate(n);
+            }
+            Ok(merged)
+        }
+    }
 }
 
 pub fn get_branches(path: &str) -> Result<Vec<Branch>, String> {
@@ -289,10 +473,13 @@ pub fn get_commits_with_graph(
     limit: Option<usize>,
     order: Option<&str>,
     compact: Option<bool>,
+    filter: Option<&CommitFilter>,
 ) -> Result<Vec<CommitWithGraph>, String> {
-    let mut commits = get_commits(path, limit, order)?;
+    let has_active_filter = filter.is_some_and(|f| !f.query.trim().is_empty());
+    let mut commits = get_commits(path, limit, order, filter)?;
 
-    if !commits.is_empty()
+    if !has_active_filter
+        && !commits.is_empty()
         && let Ok(summary) = get_repo_summary(path)
         && !summary.is_clean
         && let Ok(head_hash) = get_head_hash(path)
