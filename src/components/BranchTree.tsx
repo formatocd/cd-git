@@ -300,7 +300,7 @@ export const BranchTree: React.FC<BranchTreeProps> = ({
                 ? "bg-purple-600/20 text-purple-300 font-semibold border-l-2 border-purple-400"
                 : isRemote
                 ? "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/70"
-                : "text-zinc-300 hover:text-white hover:bg-zinc-800/70"
+                : "text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800/70"
             }`}
             style={{ paddingLeft: `${depth * 12 + 16}px` }}
             title={

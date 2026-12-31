@@ -637,7 +637,7 @@ export const WorkingCopyView: React.FC<WorkingCopyViewProps> = ({
                   Open Settings
                 </button>
               )}
-              <button onClick={() => setErrorMsg(null)} className="text-zinc-400 hover:text-white cursor-pointer">✕</button>
+              <button onClick={() => setErrorMsg(null)} className="text-zinc-400 hover:text-zinc-100 cursor-pointer">✕</button>
             </div>
           </div>
         )}
