@@ -105,7 +105,7 @@ export const GraphCell: React.FC<GraphCellProps> = ({
             cx={nodeX}
             cy={midY}
             r={4.5}
-            fill="#18181b"
+            fill="var(--app-graph-node-bg, #18181b)"
             stroke="#f59e0b"
             strokeWidth={1.8}
             strokeDasharray="2.5 2"
@@ -123,7 +123,7 @@ export const GraphCell: React.FC<GraphCellProps> = ({
           cy={midY}
           r={isSelected ? 4.2 : 3.5}
           fill={nodeColor}
-          stroke="#18181b"
+          stroke="var(--app-graph-node-bg, #18181b)"
           strokeWidth={isSelected ? 1.8 : 1.3}
         />
       )}

@@ -12,6 +12,7 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   color-scheme: dark;
+  --app-graph-node-bg: #18181b;
 }
 
 body {
@@ -30,6 +31,7 @@ body {
    ========================================================= */
 html[data-theme="light"] {
   color-scheme: light;
+  --app-graph-node-bg: #ffffff;
 
   /* Invert Tailwind v4 zinc scale */
   --color-zinc-950: #ffffff;
@@ -44,13 +46,22 @@ html[data-theme="light"] {
   --color-zinc-100: #111827;
   --color-zinc-50: #030712;
 
-  /* Tinted backgrounds (-950/-900/-800) and readable light-mode text (-200/-300/-400) */
+  /* Tinted backgrounds (-950/-900/-800) and readable light-mode text (-100/-200/-300/-400) */
   --color-emerald-950: #d1fae5;
   --color-emerald-900: #a7f3d0;
   --color-emerald-800: #6ee7b7;
   --color-emerald-400: #059669;
   --color-emerald-300: #047857;
   --color-emerald-200: #065f46;
+  --color-emerald-100: #064e3b;
+
+  --color-teal-950: #ccfbf1;
+  --color-teal-900: #99f6e4;
+  --color-teal-800: #5eead4;
+  --color-teal-400: #0d9488;
+  --color-teal-300: #0f766e;
+  --color-teal-200: #115e59;
+  --color-teal-100: #134e4a;
 
   --color-rose-950: #ffe4e6;
   --color-rose-900: #fecdd3;
@@ -58,6 +69,7 @@ html[data-theme="light"] {
   --color-rose-400: #e11d48;
   --color-rose-300: #be123c;
   --color-rose-200: #9f1239;
+  --color-rose-100: #881337;
 
   --color-red-950: #fee2e2;
   --color-red-900: #fecaca;
@@ -65,6 +77,7 @@ html[data-theme="light"] {
   --color-red-400: #dc2626;
   --color-red-300: #b91c1c;
   --color-red-200: #991b1b;
+  --color-red-100: #7f1d1d;
 
   --color-amber-950: #fef3c7;
   --color-amber-900: #fde68a;
@@ -72,6 +85,7 @@ html[data-theme="light"] {
   --color-amber-400: #d97706;
   --color-amber-300: #b45309;
   --color-amber-200: #92400e;
+  --color-amber-100: #78350f;
 
   --color-yellow-950: #fef9c3;
   --color-yellow-900: #fef08a;
@@ -79,6 +93,7 @@ html[data-theme="light"] {
   --color-yellow-400: #ca8a04;
   --color-yellow-300: #a16207;
   --color-yellow-200: #854d0e;
+  --color-yellow-100: #713f12;
 
   --color-sky-950: #e0f2fe;
   --color-sky-900: #bae6fd;
@@ -86,6 +101,7 @@ html[data-theme="light"] {
   --color-sky-400: #0284c7;
   --color-sky-300: #0369a1;
   --color-sky-200: #075985;
+  --color-sky-100: #0c4a6e;
 
   --color-blue-950: #dbeafe;
   --color-blue-900: #bfdbfe;
@@ -93,6 +109,7 @@ html[data-theme="light"] {
   --color-blue-400: #2563eb;
   --color-blue-300: #1d4ed8;
   --color-blue-200: #1e40af;
+  --color-blue-100: #1e3a8a;
 
   --color-indigo-950: #e0e7ff;
   --color-indigo-900: #c7d2fe;
@@ -100,6 +117,7 @@ html[data-theme="light"] {
   --color-indigo-400: #4f46e5;
   --color-indigo-300: #4338ca;
   --color-indigo-200: #3730a3;
+  --color-indigo-100: #312e81;
 
   --color-purple-950: #f3e8ff;
   --color-purple-900: #e9d5ff;
@@ -107,6 +125,7 @@ html[data-theme="light"] {
   --color-purple-400: #9333ea;
   --color-purple-300: #7e22ce;
   --color-purple-200: #6b21a8;
+  --color-purple-100: #581c87;
 
   --color-cyan-950: #cffafe;
   --color-cyan-900: #a5f3fc;
@@ -114,11 +133,23 @@ html[data-theme="light"] {
   --color-cyan-400: #0891b2;
   --color-cyan-300: #0e7490;
   --color-cyan-200: #155e75;
+  --color-cyan-100: #164e63;
 
+  --color-pink-950: #fce7f3;
+  --color-pink-900: #fbcfe8;
+  --color-pink-800: #f9a8d4;
   --color-pink-400: #db2777;
   --color-pink-300: #be185d;
+  --color-pink-200: #9d174d;
+  --color-pink-100: #831843;
+
+  --color-orange-950: #ffedd5;
+  --color-orange-900: #fed7aa;
+  --color-orange-800: #fdba74;
   --color-orange-400: #ea580c;
   --color-orange-300: #c2410c;
+  --color-orange-200: #9a3412;
+  --color-orange-100: #7c2d12;
 }
 
 html[data-theme="light"] body {
@@ -142,7 +173,9 @@ html[data-theme="light"] [class*="bg-[#17171a]"],
 html[data-theme="light"] [class*="bg-[#18181b]"],
 html[data-theme="light"] [class*="bg-[#19191c]"],
 html[data-theme="light"] [class*="bg-[#1a1a1e]"],
+html[data-theme="light"] [class*="bg-[#1a1a1f]"],
 html[data-theme="light"] [class*="bg-[#1b1b1e]"],
+html[data-theme="light"] [class*="bg-[#1b1b1f]"],
 html[data-theme="light"] [class*="bg-[#1c1c1f]"],
 html[data-theme="light"] [class*="bg-[#1c1c20]"],
 html[data-theme="light"] [class*="bg-[#1d1d21]"] {
@@ -155,6 +188,7 @@ html[data-theme="light"] [class*="bg-[#1f1f23]"] {
 }
 
 html[data-theme="light"] [class*="bg-[#202023]"],
+html[data-theme="light"] [class*="bg-[#202024]"],
 html[data-theme="light"] [class*="bg-[#212125]"],
 html[data-theme="light"] [class*="bg-[#222226]"],
 html[data-theme="light"] [class*="bg-[#232327]"],
@@ -169,6 +203,52 @@ html[data-theme="light"] [class*="bg-[#2c2c30]"] {
   background-color: #eef0f4;
 }
 
+/* Preserve translucency on overlays & subtle contrast on diff line-number gutters */
+html[data-theme="light"] .bg-\[\#141416\]\/95 {
+  background-color: rgba(255, 255, 255, 0.95);
+}
+
+html[data-theme="light"] .bg-\[\#141416\]\/80 {
+  background-color: rgba(255, 255, 255, 0.8);
+}
+
+html[data-theme="light"] .bg-\[\#141416\]\/70 {
+  background-color: rgba(246, 247, 249, 0.85);
+}
+
+html[data-theme="light"] .bg-\[\#141416\]\/50 {
+  background-color: rgba(246, 247, 249, 0.7);
+}
+
+/* Semantic tinted headers & footers (warning, error, operation modals) */
+html[data-theme="light"] [class*="bg-[#272522]"] {
+  background-color: #fef3c7;
+}
+
+html[data-theme="light"] [class*="bg-[#281f22]"] {
+  background-color: #ffe4e6;
+}
+
+html[data-theme="light"] [class*="bg-[#251f22]"] {
+  background-color: #fff1f2;
+}
+
+html[data-theme="light"] [class*="bg-[#1e242b]"] {
+  background-color: #e0f2fe;
+}
+
+html[data-theme="light"] [class*="bg-[#1d2823]"] {
+  background-color: #d1fae5;
+}
+
+html[data-theme="light"] [class*="bg-[#1b2026]"] {
+  background-color: #f0f9ff;
+}
+
+html[data-theme="light"] [class*="bg-[#1c2220]"] {
+  background-color: #ecfdf5;
+}
+
 /* Diff hunk header (§ Lines ...) */
 html[data-theme="light"] [class*="bg-[#161d2a]"] {
   background-color: #e0f2fe;
@@ -180,6 +260,7 @@ html[data-theme="light"] [class*="border-b-[#202023]"] {
 }
 
 /* Softer modal backdrop in Light Mode */
-html[data-theme="light"] .bg-black\/60 {
+html[data-theme="light"] .bg-black\/60,
+html[data-theme="light"] .bg-black\/65 {
   background-color: rgba(15, 23, 42, 0.35);
 }

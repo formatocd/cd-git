@@ -3722,7 +3722,7 @@ function App() {
                     <button
                       type="button"
                       onClick={handleClearHistoryFilter}
-                      className="hover:text-white cursor-pointer"
+                      className="hover:text-sky-100 cursor-pointer"
                       title="Clear filter"
                     >
                       <X size={10} />

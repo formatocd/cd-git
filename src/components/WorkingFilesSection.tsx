@@ -447,7 +447,7 @@ export const WorkingFilesSection: React.FC<WorkingFilesSectionProps> = ({
                 <button
                   onClick={(e) => onDiscardSingle(file, e)}
                   title="Discard changes"
-                  className="p-0.5 rounded text-zinc-400 hover:text-white hover:bg-zinc-700/60 cursor-pointer"
+                  className="p-0.5 rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-700/60 cursor-pointer"
                 >
                   <Undo2 size={11} />
                 </button>
@@ -610,7 +610,7 @@ export const WorkingFilesSection: React.FC<WorkingFilesSectionProps> = ({
                     <button
                       onClick={(e) => onDiscardSingle(file, e)}
                       title="Discard changes"
-                      className="p-1 rounded text-zinc-400 hover:text-white hover:bg-zinc-700/60 cursor-pointer"
+                      className="p-1 rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-700/60 cursor-pointer"
                     >
                       <Undo2 size={12} />
                     </button>
@@ -661,7 +661,7 @@ export const WorkingFilesSection: React.FC<WorkingFilesSectionProps> = ({
               onBatchAction(targetPaths);
               setSelectedPaths(new Set());
             }}
-            className="w-full flex items-center space-x-2 px-3 py-1.5 text-left text-zinc-200 hover:bg-zinc-800 hover:text-white transition cursor-pointer"
+            className="w-full flex items-center space-x-2 px-3 py-1.5 text-left text-zinc-200 hover:bg-zinc-800 hover:text-zinc-100 transition cursor-pointer"
           >
             {isStaged ? (
               <>
@@ -693,7 +693,7 @@ export const WorkingFilesSection: React.FC<WorkingFilesSectionProps> = ({
               setContextMenu(null);
               onDiscardBatch(targetPaths);
             }}
-            className="w-full flex items-center space-x-2 px-3 py-1.5 text-left text-zinc-200 hover:bg-zinc-800 hover:text-white transition cursor-pointer"
+            className="w-full flex items-center space-x-2 px-3 py-1.5 text-left text-zinc-200 hover:bg-zinc-800 hover:text-zinc-100 transition cursor-pointer"
           >
             <Undo2 size={13} className="text-zinc-400 shrink-0" />
             <span>
