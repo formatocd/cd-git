@@ -13,7 +13,10 @@ pub fn compute_graph(commits: Vec<Commit>, compact: bool) -> Vec<CommitWithGraph
         let mut segments = Vec::new();
 
         // 1. Identify which column the current commit sits in
-        let node_col = if let Some(idx) = active_lanes.iter().position(|l| l.as_deref() == Some(&commit.hash)) {
+        let node_col = if let Some(idx) = active_lanes
+            .iter()
+            .position(|l| l.as_deref() == Some(&commit.hash))
+        {
             idx
         } else if let Some(idx) = active_lanes.iter().position(|l| l.is_none()) {
             lane_colors[idx] = next_color % NUM_COLORS;

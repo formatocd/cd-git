@@ -24,7 +24,7 @@ pub struct GraphSegment {
     pub from_col: usize,
     pub from_y: u8, // 0 = Top, 1 = Center, 2 = Bottom
     pub to_col: usize,
-    pub to_y: u8,   // 0 = Top, 1 = Center, 2 = Bottom
+    pub to_y: u8, // 0 = Top, 1 = Center, 2 = Bottom
     pub color_index: usize,
 }
 

@@ -253,10 +253,8 @@ async fn checkout_remote_branch(
     remote_branch: String,
     track: bool,
 ) -> Result<String, String> {
-    run_blocking(move || {
-        git::checkout_remote_branch(&path, &local_branch, &remote_branch, track)
-    })
-    .await
+    run_blocking(move || git::checkout_remote_branch(&path, &local_branch, &remote_branch, track))
+        .await
 }
 
 #[tauri::command]
@@ -291,8 +289,7 @@ async fn merge_branch(
     squash: bool,
     message: Option<String>,
 ) -> Result<models::MergeResult, String> {
-    run_blocking(move || git::merge_branch(&path, &branch, no_ff, squash, message.as_deref()))
-        .await
+    run_blocking(move || git::merge_branch(&path, &branch, no_ff, squash, message.as_deref())).await
 }
 
 #[tauri::command]
@@ -322,10 +319,8 @@ async fn stash_save(
     include_untracked: bool,
     keep_index: bool,
 ) -> Result<String, String> {
-    run_blocking(move || {
-        git::stash_save(&path, message.as_deref(), include_untracked, keep_index)
-    })
-    .await
+    run_blocking(move || git::stash_save(&path, message.as_deref(), include_untracked, keep_index))
+        .await
 }
 
 #[tauri::command]
@@ -369,8 +364,7 @@ async fn create_tag(
     target: Option<String>,
     message: Option<String>,
 ) -> Result<String, String> {
-    run_blocking(move || git::create_tag(&path, &name, target.as_deref(), message.as_deref()))
-        .await
+    run_blocking(move || git::create_tag(&path, &name, target.as_deref(), message.as_deref())).await
 }
 
 #[tauri::command]

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-31
+
+### Fixed
+- **Light Mode Surface & Contrast Fixes (#48):** Mapped previously unmapped dark background surfaces in Light Mode (File Status `Staged Files` / `Unstaged Files` headers, History filter `<select>` dropdown, `HooksModal` previews, tinted warning/error/operation modal headers & footers, and `OperationModal` backdrop), preserved translucency on overlays and diff line-number gutters, completed Light Mode `teal`, `orange`, `pink`, and `-100` accent contrast scales, adapted commit graph SVG node colors via `--app-graph-node-bg`, and replaced `hover:text-white` on light hover surfaces so labels remain readable on hover.
+
+### Changed
+- **Dependencies:** Updated compatible Rust crate versions in `Cargo.lock` (`tao`, `wry`, `serde_json`, `syn`, `thiserror`, `uuid`, `bitflags`, `wasm-bindgen`, etc.).
+
 ## [1.2.0] - 2026-12-30
 
 ### Added
@@ -98,7 +106,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added strict URL character validation before launching external browsers and `--` option separators in `git clone` / `git ls-remote` to prevent Git argument injection.
 - Updated `vite` to `8.4.4` to resolve `GHSA-p4f5-76q4-ffq7` and synchronized Tauri v2 dependencies.
 
-[Unreleased]: https://github.com/formatocd/cd-git/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/formatocd/cd-git/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/formatocd/cd-git/releases/tag/v1.2.1
 [1.2.0]: https://github.com/formatocd/cd-git/releases/tag/v1.2.0
 [1.1.1]: https://github.com/formatocd/cd-git/releases/tag/v1.1.1
 [1.1.0]: https://github.com/formatocd/cd-git/releases/tag/v1.1.0

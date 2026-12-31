@@ -1,6 +1,6 @@
 [package]
 name = "cd-git"
-version = "1.2.0"
+version = "1.2.1"
 description = "CD Git - Cross-platform graphical Git client"
 authors = ["Carlos Durán"]
 license = "MIT"

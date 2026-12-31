@@ -271,9 +271,8 @@ index 1111111..2222222 100644
 
     #[test]
     fn stage_mixed_non_contiguous_lines() {
-        let patch =
-            build_partial_hunk_patch(SAMPLE_MIXED_HUNK, &[1, 4], PartialPatchMode::Stage)
-                .expect("should build mixed partial stage patch");
+        let patch = build_partial_hunk_patch(SAMPLE_MIXED_HUNK, &[1, 4], PartialPatchMode::Stage)
+            .expect("should build mixed partial stage patch");
 
         let expected = "\
 diff --git a/src/demo.txt b/src/demo.txt
